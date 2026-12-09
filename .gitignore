@@ -1,0 +1,9 @@
+.DS_Store
+.build/
+build/
+DerivedData/
+xcuserdata/
+
+# Built by scripts/build-golink.sh
+Hop/Resources/golink
+Hop/Resources/golink.commit

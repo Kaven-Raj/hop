@@ -1,0 +1,49 @@
+#!/bin/bash
+# Builds tailscale/golink at a pinned commit as a universal (arm64 + x86_64)
+# macOS binary and copies it to Hop/Resources/golink.
+#
+# Skips the build when the binary already exists and was built from the
+# pinned commit (recorded in Hop/Resources/golink.commit).
+#
+# To bump golink: change GOLINK_COMMIT below and rebuild.
+set -euo pipefail
+
+GOLINK_REPO="https://github.com/tailscale/golink.git"
+GOLINK_COMMIT="78bdb874445a45131d69395860f91a4502d0bd20"
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT_DIR="${GOLINK_OUT_DIR:-$ROOT/Hop/Resources}"
+OUT="$OUT_DIR/golink"
+STAMP="$OUT_DIR/golink.commit"
+WORK="${GOLINK_WORK_DIR:-$ROOT/.build/golink-src}"
+
+if [[ -x "$OUT" && -f "$STAMP" && "$(cat "$STAMP")" == "$GOLINK_COMMIT" && "${1:-}" != "--force" ]]; then
+  echo "golink $GOLINK_COMMIT already built at $OUT"
+  exit 0
+fi
+
+# Xcode build phases run with a minimal PATH; find Go in common locations.
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin"
+command -v go >/dev/null || { echo "error: Go toolchain not found (brew install go)" >&2; exit 1; }
+# golink often requires a newer Go than is installed; let Go fetch the
+# exact toolchain golink's go.mod asks for.
+export GOTOOLCHAIN=auto
+
+if [[ ! -d "$WORK/.git" ]]; then
+  rm -rf "$WORK"
+  git clone --quiet "$GOLINK_REPO" "$WORK"
+fi
+git -C "$WORK" fetch --quiet origin "$GOLINK_COMMIT" 2>/dev/null || git -C "$WORK" fetch --quiet origin
+git -C "$WORK" checkout --quiet --detach "$GOLINK_COMMIT"
+
+mkdir -p "$OUT_DIR" "$WORK/bin"
+for arch in arm64 amd64; do
+  echo "Building golink for darwin/$arch…"
+  (cd "$WORK" && CGO_ENABLED=0 GOOS=darwin GOARCH=$arch \
+    go build -trimpath -ldflags="-s -w" -o "bin/golink-$arch" ./cmd/golink)
+done
+
+lipo -create -output "$OUT" "$WORK/bin/golink-arm64" "$WORK/bin/golink-amd64"
+chmod 755 "$OUT"
+echo "$GOLINK_COMMIT" > "$STAMP"
+lipo -info "$OUT"
