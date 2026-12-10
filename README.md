@@ -24,8 +24,9 @@ menu and enter your admin password once. Hop then:
 2. Installs a LaunchDaemon, `com.hop.forwarder`, which listens on `127.0.0.1:80` and relays
    connections to golink. The forwarder runs as the unprivileged `nobody` user.
 
-Hop itself never runs as root, and nothing listens on anything but `127.0.0.1`. The first time,
-type `http://hop/` (with `http://`) in Safari. After that, `hop/foo` works directly.
+Hop itself never runs as root, and nothing listens on anything but `127.0.0.1`. When setup finishes,
+Hop opens `http://hop/` in your default browser so it learns the name; in any other browser,
+type `http://hop/` once. After that, `hop/foo` works directly.
 
 **Advanced → Remove Setup…** undoes both changes and leaves your links alone.
 

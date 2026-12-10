@@ -4,6 +4,7 @@ import SwiftUI
 
 enum DefaultsKey {
     static let startServerOnLaunch = "startServerOnLaunch"
+    static let openedLinkAfterSetup = "openedLinkAfterSetup"
 }
 
 @main
@@ -79,21 +80,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             handle(result, action: "Setup")
             return
         }
-        // hop/ can only be checked while golink is up.
-        guard server.state == .running else {
-            if !server.canStop { server.start() }
-            refreshSetup()
-            return
-        }
+        if !server.canStop { server.start() }
         Task {
+            // hop/ can only be checked while golink is up.
+            guard await waitForServer() else {
+                refreshSetup()
+                return
+            }
             await setup.refresh(serverRunning: true)
             if setup.forwarding == .fails {
                 showAlert(
                     title: "\(ServerConfig.linkHost)/ isn't reaching Hop yet",
                     text: "Setup finished, but \(ServerConfig.linkURL) didn't reach the server. Details are in the log."
                 )
+            } else if !UserDefaults.standard.bool(forKey: DefaultsKey.openedLinkAfterSetup) {
+                // Browsers treat a bare "hop/foo" as a search until they've
+                // loaded http://hop/ once, so do that for the default browser.
+                UserDefaults.standard.set(true, forKey: DefaultsKey.openedLinkAfterSetup)
+                let opened = NSWorkspace.shared.open(ServerConfig.linkURL)
+                server.log.note(opened ? "Opened \(ServerConfig.linkURL) in the default browser"
+                                       : "Couldn't open \(ServerConfig.linkURL) in the default browser")
             }
         }
+    }
+
+    /// Waits for a starting server to come up. False if it stops or fails.
+    private func waitForServer() async -> Bool {
+        while server.state == .starting {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return server.state == .running
     }
 
     func removeSetup() {
