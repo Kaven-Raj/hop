@@ -53,4 +53,5 @@ link as owned by `foo@example.com`, its built-in local user.
 - **Port:** 18080, set once in `ServerConfig.port` (`Hop/Paths.swift`). Run Finish Setup…
   again after changing it.
 - **Updating golink:** set `GOLINK_COMMIT` in `scripts/build-golink.sh` to a new commit
-  (`git ls-remote https://github.com/tailscale/golink HEAD`) and rebuild.
+  (`git ls-remote https://github.com/tailscale/golink HEAD`) and rebuild. Small patches in
+  `scripts/golink-patches/` are applied on top; the build stops if one no longer applies.

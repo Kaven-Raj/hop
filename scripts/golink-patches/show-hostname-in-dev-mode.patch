@@ -1,0 +1,15 @@
+diff --git a/golink.go b/golink.go
+index 229e245..11d71b6 100644
+--- a/golink.go
++++ b/golink.go
+@@ -545,10 +545,6 @@ func (s *Server) tmplFuncs() template.FuncMap {
+ 		// go is a template function that returns the hostname of the golink service.
+ 		// This is used throughout the UI to render links, but does not impact link resolution.
+ 		"go": func() string {
+-			if s.dev {
+-				// in dev mode, just use "go" instead of "localhost:8080"
+-				return defaultHostname
+-			}
+ 			return s.hostname
+ 		},
+ 	}

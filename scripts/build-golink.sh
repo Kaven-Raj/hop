@@ -2,8 +2,10 @@
 # Builds tailscale/golink at a pinned commit as a universal (arm64 + x86_64)
 # macOS binary and copies it to Hop/Resources/golink.
 #
+# Patches in scripts/golink-patches/ are applied on top of the pinned commit.
+#
 # Skips the build when the binary already exists and was built from the
-# pinned commit (recorded in Hop/Resources/golink.commit).
+# same commit and patches (recorded in Hop/Resources/golink.commit).
 #
 # To bump golink: change GOLINK_COMMIT below and rebuild.
 set -euo pipefail
@@ -16,8 +18,10 @@ OUT_DIR="${GOLINK_OUT_DIR:-$ROOT/Hop/Resources}"
 OUT="$OUT_DIR/golink"
 STAMP="$OUT_DIR/golink.commit"
 WORK="${GOLINK_WORK_DIR:-$ROOT/.build/golink-src}"
+PATCHES=("$ROOT"/scripts/golink-patches/*.patch)
+BUILD_ID="$GOLINK_COMMIT $(cat "${PATCHES[@]}" | shasum -a 256 | cut -c1-16)"
 
-if [[ -x "$OUT" && -f "$STAMP" && "$(cat "$STAMP")" == "$GOLINK_COMMIT" && "${1:-}" != "--force" ]]; then
+if [[ -x "$OUT" && -f "$STAMP" && "$(cat "$STAMP")" == "$BUILD_ID" && "${1:-}" != "--force" ]]; then
   echo "golink $GOLINK_COMMIT already built at $OUT"
   exit 0
 fi
@@ -34,7 +38,11 @@ if [[ ! -d "$WORK/.git" ]]; then
   git clone --quiet "$GOLINK_REPO" "$WORK"
 fi
 git -C "$WORK" fetch --quiet origin "$GOLINK_COMMIT" 2>/dev/null || git -C "$WORK" fetch --quiet origin
-git -C "$WORK" checkout --quiet --detach "$GOLINK_COMMIT"
+git -C "$WORK" checkout --quiet --force --detach "$GOLINK_COMMIT"
+for patch in "${PATCHES[@]}"; do
+  echo "Applying $(basename "$patch")"
+  git -C "$WORK" apply "$patch"
+done
 
 mkdir -p "$OUT_DIR" "$WORK/bin"
 for arch in arm64 amd64; do
@@ -45,5 +53,5 @@ done
 
 lipo -create -output "$OUT" "$WORK/bin/golink-arm64" "$WORK/bin/golink-amd64"
 chmod 755 "$OUT"
-echo "$GOLINK_COMMIT" > "$STAMP"
+echo "$BUILD_ID" > "$STAMP"
 lipo -info "$OUT"
