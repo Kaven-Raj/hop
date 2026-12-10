@@ -1,7 +1,7 @@
 # Hop
 
 A macOS menu bar app that runs a private [tailscale/golink](https://github.com/tailscale/golink)
-server on your own Mac, so `go/foo` works in any browser and no link data leaves the laptop.
+server on your own Mac, so `hop/foo` works in any browser and no link data leaves the laptop.
 
 ## Building
 
@@ -15,17 +15,17 @@ open build/Hop.app
 
 This produces a universal, ad hoc signed `build/Hop.app` with golink bundled inside.
 
-## Setting up go/
+## Setting up hop/
 
 Until setup runs, golink is at <http://127.0.0.1:18080/>. Choose **Finish Setup…** from the
 menu and enter your admin password once. Hop then:
 
-1. Adds `127.0.0.1 go` to `/etc/hosts`, between `# BEGIN Hop` and `# END Hop` markers.
+1. Adds `127.0.0.1 hop` to `/etc/hosts`, between `# BEGIN Hop` and `# END Hop` markers.
 2. Installs a LaunchDaemon, `com.hop.forwarder`, which listens on `127.0.0.1:80` and relays
    connections to golink. The forwarder runs as the unprivileged `nobody` user.
 
 Hop itself never runs as root, and nothing listens on anything but `127.0.0.1`. The first time,
-type `http://go/` (with `http://`) in Safari. After that, `go/foo` works directly.
+type `http://hop/` (with `http://`) in Safari. After that, `hop/foo` works directly.
 
 **Advanced → Remove Setup…** undoes both changes and leaves your links alone.
 
@@ -45,7 +45,7 @@ sudo sed -i '' '/^# BEGIN Hop$/,/^# END Hop$/d' /etc/hosts
 | Links | `~/Library/Application Support/Hop/golink.db` |
 | Server log | `~/Library/Logs/Hop/golink.log` |
 
-Back up your links from `http://go/.export` (one JSON object per line). golink shows every
+Back up your links from `http://hop/.export` (one JSON object per line). golink shows every
 link as owned by `foo@example.com`, its built-in local user.
 
 ## Development

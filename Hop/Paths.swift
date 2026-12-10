@@ -7,6 +7,10 @@ enum ServerConfig {
     static let host = "127.0.0.1"
     static var listenAddress: String { "\(host):\(port)" }
     static var localURL: URL { URL(string: "http://\(listenAddress)/")! }
+
+    /// The name links are typed under, as in hop/foo.
+    static let linkHost = "hop"
+    static var linkURL: URL { URL(string: "http://\(linkHost)/")! }
 }
 
 /// File locations used by Hop.

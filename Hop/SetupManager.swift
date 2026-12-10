@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Detects, installs and removes the system changes that make http://go/
+/// Detects, installs and removes the system changes that make http://hop/
 /// work: a hosts entry, and a LaunchDaemon that forwards 127.0.0.1:80 to
 /// golink.
 ///
@@ -12,9 +12,9 @@ final class SetupManager: ObservableObject {
     enum HostsStatus: Equatable {
         /// Hop's marked entry is present.
         case hop
-        /// Someone else's entry maps go to 127.0.0.1, which works too.
+        /// Someone else's entry maps the name to 127.0.0.1, which works too.
         case existingLoopback
-        /// Someone else's entry maps go elsewhere; Hop leaves it alone.
+        /// Someone else's entry maps the name elsewhere; Hop leaves it alone.
         case existingOther(address: String)
         case missing
     }
@@ -32,7 +32,6 @@ final class SetupManager: ObservableObject {
 
     static let hostsFile = URL(fileURLWithPath: "/etc/hosts")
     static let daemonPlist = URL(fileURLWithPath: "/Library/LaunchDaemons/com.hop.forwarder.plist")
-    static let goURL = URL(string: "http://go/")!
 
     private let log: LogWriter
 
@@ -50,26 +49,26 @@ final class SetupManager: ObservableObject {
 
     var hostsResolvesLocally: Bool { hosts == .hop || hosts == .existingLoopback }
 
-    /// The hosts entry and forwarder are in place, and go/ hasn't been seen
-    /// to fail.
+    /// The hosts entry and forwarder are in place, and links haven't been
+    /// seen to fail.
     var isComplete: Bool { hostsResolvesLocally && daemonInstalled && forwarding != .fails }
 
-    /// go/ has been seen reaching golink.
+    /// http://hop/ has been seen reaching golink.
     var isVerified: Bool { isComplete && forwarding == .works }
 
     /// Anything Hop installed is present, so Remove Setup has work to do.
     var hasAnythingInstalled: Bool { hosts == .hop || daemonInstalled }
 
-    /// Setup ran before but go/ isn't working now.
+    /// Setup ran before but links aren't working now.
     var needsRepair: Bool { hasAnythingInstalled && !isComplete }
 
     /// The address to open for golink's UI.
-    var serverURL: URL { isComplete ? Self.goURL : ServerConfig.localURL }
+    var serverURL: URL { isComplete ? ServerConfig.linkURL : ServerConfig.localURL }
 
     // MARK: - Detection
 
     /// Re-reads setup state. If `serverRunning`, also checks that
-    /// http://go/ actually reaches golink.
+    /// http://hop/ actually reaches golink.
     func refresh(serverRunning: Bool) async {
         hosts = Self.readHostsStatus()
         daemonInstalled = FileManager.default.fileExists(atPath: Self.daemonPlist.path)
@@ -78,10 +77,10 @@ final class SetupManager: ObservableObject {
             forwarding = .unknown
             return
         }
-        let works = await probeGo()
+        let works = await probeLinkHost()
         let status: ForwardingStatus = works ? .works : .fails
         if status != forwarding, status == .fails {
-            log.note("http://go/ is not reaching golink; setup may need repair")
+            log.note("\(ServerConfig.linkURL) is not reaching golink; setup may need repair")
         }
         forwarding = status
     }
@@ -95,7 +94,7 @@ final class SetupManager: ObservableObject {
             let content = line.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
             let fields = content.split(whereSeparator: { $0 == " " || $0 == "\t" })
             guard fields.count >= 2,
-                  fields.dropFirst().contains(where: { $0.lowercased() == "go" }) else { continue }
+                  fields.dropFirst().contains(where: { $0.lowercased() == ServerConfig.linkHost }) else { continue }
             let address = String(fields[0])
             if address == "127.0.0.1" { return .existingLoopback }
             otherAddress = otherAddress ?? address
@@ -104,12 +103,12 @@ final class SetupManager: ObservableObject {
         return .missing
     }
 
-    /// True if http://go/ returns golink's home page.
-    private func probeGo() async -> Bool {
+    /// True if http://hop/ returns golink's home page.
+    private func probeLinkHost() async -> Bool {
         do {
-            let (data, response) = try await session.data(from: Self.goURL)
+            let (data, response) = try await session.data(from: ServerConfig.linkURL)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
-            return String(decoding: data, as: UTF8.self).contains("<title>go/</title>")
+            return String(decoding: data, as: UTF8.self).contains("/.static/base.css")
         } catch {
             return false
         }
@@ -128,8 +127,8 @@ final class SetupManager: ObservableObject {
         log.note("Running setup")
         return runPrivileged(
             script: "setup",
-            arguments: [String(ServerConfig.port)],
-            prompt: "Hop needs your password once to make go/ links work on this Mac."
+            arguments: [String(ServerConfig.port), ServerConfig.linkHost],
+            prompt: "Hop needs your password once to make \(ServerConfig.linkHost)/ links work on this Mac."
         )
     }
 
@@ -139,7 +138,7 @@ final class SetupManager: ObservableObject {
         return runPrivileged(
             script: "teardown",
             arguments: [],
-            prompt: "Hop needs your password to remove its go/ setup."
+            prompt: "Hop needs your password to remove its \(ServerConfig.linkHost)/ setup."
         )
     }
 

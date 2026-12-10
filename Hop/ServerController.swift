@@ -87,6 +87,7 @@ final class ServerController: ObservableObject {
         child.executableURL = binary
         child.arguments = [
             "-dev-listen", ServerConfig.listenAddress,
+            "-hostname", ServerConfig.linkHost,
             "-sqlitedb", Paths.database.path,
         ]
         child.currentDirectoryURL = Paths.appSupport

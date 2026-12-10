@@ -1,4 +1,4 @@
-// hop-forwarder: relays connections from http://go/ (127.0.0.1:80) to the
+// hop-forwarder: relays connections from http://hop/ (127.0.0.1:80) to the
 // local golink server.
 //
 // launchd opens the listening socket on 127.0.0.1:80 and passes it in (see

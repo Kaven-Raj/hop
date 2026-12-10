@@ -48,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        // Once the server is up, check that go/ reaches it.
+        // Once the server is up, check that hop/ reaches it.
         stateObserver = server.$state
             .removeDuplicates()
             .sink { [weak self] state in
@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             handle(result, action: "Setup")
             return
         }
-        // go/ can only be checked while golink is up.
+        // hop/ can only be checked while golink is up.
         guard server.state == .running else {
             if !server.canStop { server.start() }
             refreshSetup()
@@ -89,8 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await setup.refresh(serverRunning: true)
             if setup.forwarding == .fails {
                 showAlert(
-                    title: "go/ isn't reaching Hop yet",
-                    text: "Setup finished, but http://go/ didn't reach the server. Details are in the log."
+                    title: "\(ServerConfig.linkHost)/ isn't reaching Hop yet",
+                    text: "Setup finished, but \(ServerConfig.linkURL) didn't reach the server. Details are in the log."
                 )
             }
         }
@@ -159,7 +159,7 @@ struct HopMenu: View {
             server.canStop ? server.stop() : server.start()
         }
 
-        Button("Open go/") {
+        Button("Open \(ServerConfig.linkHost)/") {
             NSWorkspace.shared.open(setup.serverURL)
         }
         .disabled(server.state != .running)
@@ -193,18 +193,18 @@ struct HopMenu: View {
 
     private var statusText: String {
         guard server.state == .running else { return server.statusText }
-        return setup.isVerified ? "Running on go/" : "Running on \(ServerConfig.listenAddress)"
+        return setup.isVerified ? "Running on \(ServerConfig.linkHost)/" : "Running on \(ServerConfig.listenAddress)"
     }
 
     @ViewBuilder
     private var setupSection: some View {
         if case .existingOther(let address) = setup.hosts {
-            Text("/etc/hosts maps go to \(address)")
+            Text("/etc/hosts maps \(ServerConfig.linkHost) to \(address)")
         }
         if setup.isComplete {
             Text("Setup complete ✓")
         } else if setup.needsRepair {
-            Text("go/ isn't reaching Hop")
+            Text("\(ServerConfig.linkHost)/ isn't reaching Hop")
             Button("Repair Setup…") { app.finishSetup() }
         } else {
             Button("Finish Setup…") { app.finishSetup() }
