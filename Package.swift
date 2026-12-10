@@ -11,5 +11,9 @@ let package = Package(
             // Bundled into Hop.app by scripts/build-app.sh, not by SwiftPM.
             exclude: ["Resources", "Info.plist"]
         ),
+        .executableTarget(
+            name: "hop-forwarder",
+            path: "Forwarder"
+        ),
     ]
 )

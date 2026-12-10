@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 enum DefaultsKey {
@@ -11,7 +12,7 @@ struct HopApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            HopMenu(server: appDelegate.server)
+            HopMenu(server: appDelegate.server, setup: appDelegate.setup, app: appDelegate)
         } label: {
             MenuBarIcon(server: appDelegate.server)
         }
@@ -21,11 +22,15 @@ struct HopApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let server = ServerController()
+    let server: ServerController
+    let setup: SetupManager
     private var signalSources: [DispatchSourceSignal] = []
     private var menuObserver: NSObjectProtocol?
+    private var stateObserver: AnyCancellable?
 
     override init() {
+        server = ServerController()
+        setup = SetupManager(log: server.log)
         super.init()
         UserDefaults.standard.register(defaults: [DefaultsKey.startServerOnLaunch: true])
     }
@@ -37,9 +42,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuObserver = NotificationCenter.default.addObserver(
             forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.server.refresh() }
+            Task { @MainActor in
+                self?.server.refresh()
+                self?.refreshSetup()
+            }
         }
 
+        // Once the server is up, check that go/ reaches it.
+        stateObserver = server.$state
+            .removeDuplicates()
+            .sink { [weak self] state in
+                if state == .running { self?.refreshSetup(serverRunning: true) }
+            }
+
+        refreshSetup()
         if UserDefaults.standard.bool(forKey: DefaultsKey.startServerOnLaunch) {
             server.start()
         }
@@ -49,6 +65,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server.stopAndWait()
         return .terminateNow
     }
+
+    // MARK: - Setup
+
+    func refreshSetup(serverRunning: Bool? = nil) {
+        let running = serverRunning ?? (server.state == .running)
+        Task { await setup.refresh(serverRunning: running) }
+    }
+
+    func finishSetup() {
+        let result = setup.install()
+        guard case .succeeded = result else {
+            handle(result, action: "Setup")
+            return
+        }
+        // go/ can only be checked while golink is up.
+        guard server.state == .running else {
+            if !server.canStop { server.start() }
+            refreshSetup()
+            return
+        }
+        Task {
+            await setup.refresh(serverRunning: true)
+            if setup.forwarding == .fails {
+                showAlert(
+                    title: "go/ isn't reaching Hop yet",
+                    text: "Setup finished, but http://go/ didn't reach the server. Details are in the log."
+                )
+            }
+        }
+    }
+
+    func removeSetup() {
+        handle(setup.remove(), action: "Remove Setup")
+    }
+
+    private func handle(_ result: SetupManager.PrivilegedResult, action: String) {
+        if case .failed(let message) = result {
+            showAlert(title: "\(action) didn't finish", text: "\(message)\n\nDetails are in the log.")
+        }
+        refreshSetup()
+    }
+
+    private func showAlert(title: String, text: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = text
+        alert.runModal()
+    }
+
+    // MARK: - Signals
 
     /// Routes SIGTERM/SIGINT/SIGHUP through normal termination so golink is
     /// stopped even when Hop is killed from the command line.
@@ -80,17 +148,19 @@ struct MenuBarIcon: View {
 
 struct HopMenu: View {
     @ObservedObject var server: ServerController
+    @ObservedObject var setup: SetupManager
+    let app: AppDelegate
     @AppStorage(DefaultsKey.startServerOnLaunch) private var startServerOnLaunch = true
 
     var body: some View {
-        Text(server.statusText)
+        Text(statusText)
 
         Button(server.canStop ? "Stop Server" : "Start Server") {
             server.canStop ? server.stop() : server.start()
         }
 
         Button("Open go/") {
-            NSWorkspace.shared.open(ServerConfig.localURL)
+            NSWorkspace.shared.open(setup.serverURL)
         }
         .disabled(server.state != .running)
 
@@ -107,6 +177,10 @@ struct HopMenu: View {
 
         Divider()
 
+        setupSection
+
+        Divider()
+
         Toggle("Start Server When Hop Opens", isOn: $startServerOnLaunch)
 
         Divider()
@@ -115,6 +189,30 @@ struct HopMenu: View {
             NSApp.terminate(nil)
         }
         .keyboardShortcut("q")
+    }
+
+    private var statusText: String {
+        guard server.state == .running else { return server.statusText }
+        return setup.isVerified ? "Running on go/" : "Running on \(ServerConfig.listenAddress)"
+    }
+
+    @ViewBuilder
+    private var setupSection: some View {
+        if case .existingOther(let address) = setup.hosts {
+            Text("/etc/hosts maps go to \(address)")
+        }
+        if setup.isComplete {
+            Text("Setup complete ✓")
+        } else if setup.needsRepair {
+            Text("go/ isn't reaching Hop")
+            Button("Repair Setup…") { app.finishSetup() }
+        } else {
+            Button("Finish Setup…") { app.finishSetup() }
+        }
+        Menu("Advanced") {
+            Button("Remove Setup…") { app.removeSetup() }
+                .disabled(!setup.hasAnythingInstalled)
+        }
     }
 
     private func openLogInConsole() {
