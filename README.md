@@ -6,11 +6,33 @@ server on your own Mac, so `go/foo` works in any browser and no link data leaves
 ## Requirements
 
 - macOS 13 or later
-- Xcode. If `xcode-select -p` points to the Command Line Tools, either run
-  `sudo xcode-select -s /Applications/Xcode.app` or prefix builds with
-  `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
+- Xcode or the Xcode Command Line Tools (`xcode-select --install`), with Swift 5.9 or later
 - Go (any recent version, e.g. `brew install go`). The build script sets `GOTOOLCHAIN=auto`,
   so Go downloads the exact toolchain golink requires.
+
+## Building and running Hop
+
+```bash
+./scripts/build-app.sh
+open build/Hop.app
+```
+
+`build-app.sh` builds golink if needed, compiles Hop for arm64 and x86_64, merges them into a
+universal binary, assembles `build/Hop.app` with golink inside it, and signs both ad hoc.
+Pass `debug` to build a debug configuration.
+
+Hop appears only in the menu bar (a hare icon). From the menu you can start and stop the
+server, open golink's web UI, open the data folder, and view the server log in Console.
+
+### Files
+
+| What | Where |
+| --- | --- |
+| Link database | `~/Library/Application Support/Hop/golink.db` |
+| Server PID file | `~/Library/Application Support/Hop/golink.pid` |
+| Server log | `~/Library/Logs/Hop/golink.log` (rotated to `golink.log.1` at 5 MB) |
+
+The server port (18080) is defined once, in `ServerConfig.port` in `Hop/Paths.swift`.
 
 ## Building golink
 
