@@ -5,6 +5,7 @@ import SwiftUI
 enum DefaultsKey {
     static let startServerOnLaunch = "startServerOnLaunch"
     static let openedLinkAfterSetup = "openedLinkAfterSetup"
+    static let launcherShortcut = "launcherShortcut"
 }
 
 @main
@@ -28,12 +29,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var signalSources: [DispatchSourceSignal] = []
     private var menuObserver: NSObjectProtocol?
     private var stateObserver: AnyCancellable?
+    private(set) var launcher: LauncherController!
+    private var hotKey: HotKey?
 
     override init() {
         server = ServerController()
         setup = SetupManager(log: server.log)
         super.init()
-        UserDefaults.standard.register(defaults: [DefaultsKey.startServerOnLaunch: true])
+        UserDefaults.standard.register(defaults: [
+            DefaultsKey.startServerOnLaunch: true,
+            DefaultsKey.launcherShortcut: LauncherShortcut.defaultID,
+        ])
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -56,6 +62,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if state == .running { self?.refreshSetup(serverRunning: true) }
             }
 
+        launcher = LauncherController(
+            baseURL: { [unowned self] in setup.serverURL },
+            isServerRunning: { [unowned self] in server.state == .running }
+        )
+        hotKey = HotKey { [weak self] in self?.launcher.toggle() }
+        applyLauncherShortcut(reportFailure: false)
+
         refreshSetup()
         if UserDefaults.standard.bool(forKey: DefaultsKey.startServerOnLaunch) {
             server.start()
@@ -65,6 +78,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         server.stopAndWait()
         return .terminateNow
+    }
+
+    // MARK: - Launcher
+
+    var launcherShortcut: LauncherShortcut? {
+        let id = UserDefaults.standard.string(forKey: DefaultsKey.launcherShortcut) ?? LauncherShortcut.defaultID
+        if id == LauncherShortcut.noneID { return nil }
+        // A shortcut from an older version that's no longer offered.
+        return LauncherShortcut.preset(id: id) ?? LauncherShortcut.preset(id: LauncherShortcut.defaultID)
+    }
+
+    /// Registers the chosen launcher shortcut, or none.
+    func applyLauncherShortcut(reportFailure: Bool = true) {
+        guard let shortcut = launcherShortcut else {
+            hotKey?.unregister()
+            return
+        }
+        if hotKey?.register(shortcut) != true {
+            server.log.note("Couldn't use \(shortcut.title) for the launcher; another app may be using it")
+            if reportFailure {
+                showAlert(title: "\(shortcut.title) isn't available",
+                          text: "Another app may be using it. Choose a different launcher shortcut from the menu.")
+            }
+        }
     }
 
     // MARK: - Setup
@@ -167,6 +204,7 @@ struct HopMenu: View {
     @ObservedObject var setup: SetupManager
     let app: AppDelegate
     @AppStorage(DefaultsKey.startServerOnLaunch) private var startServerOnLaunch = true
+    @AppStorage(DefaultsKey.launcherShortcut) private var launcherShortcutID = LauncherShortcut.defaultID
 
     var body: some View {
         Text(statusText)
@@ -179,6 +217,11 @@ struct HopMenu: View {
             NSWorkspace.shared.open(setup.serverURL)
         }
         .disabled(server.state != .running)
+
+        Button("Open Link…") {
+            app.launcher.show()
+        }
+        .keyboardShortcut(LauncherShortcut.preset(id: launcherShortcutID)?.keyboardShortcut)
 
         Divider()
 
@@ -198,6 +241,14 @@ struct HopMenu: View {
         Divider()
 
         Toggle("Start Server When Hop Opens", isOn: $startServerOnLaunch)
+
+        Picker("Open Link Shortcut", selection: Binding(
+            get: { launcherShortcutID },
+            set: { launcherShortcutID = $0; app.applyLauncherShortcut() }
+        )) {
+            ForEach(LauncherShortcut.presets) { Text($0.title).tag($0.id) }
+            Text("None").tag(LauncherShortcut.noneID)
+        }
 
         Divider()
 

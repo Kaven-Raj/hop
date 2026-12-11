@@ -31,6 +31,9 @@ Browsers treat a bare word as a search until they know it's a site. Chrome learn
 open `http://hop/` once (Hop does this for your default browser after setup). Safari never
 learns, so add a trailing slash there: `hop/foo/`.
 
+Or press ⌥⌘H in any app to open a link by name. Change the shortcut under **Open Link Shortcut**
+in the menu.
+
 **Advanced → Remove Setup…** undoes both changes and leaves your links alone.
 
 If you delete Hop without removing setup first, clean up by hand:
