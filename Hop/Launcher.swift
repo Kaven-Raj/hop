@@ -41,6 +41,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
         let hosting = NSHostingView(rootView: LauncherView(model: model, onOpen: { [weak self] in self?.open($0) },
                                                            onCancel: { [weak self] in self?.hide() }))
         hosting.translatesAutoresizingMaskIntoConstraints = false
+        // The panel's size is set by resize(); don't let the old content's
+        // height stop it from shrinking.
+        hosting.sizingOptions = []
         effect.addSubview(hosting)
         NSLayoutConstraint.activate([
             hosting.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
