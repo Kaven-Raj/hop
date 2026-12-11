@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Runs golink as a child process and tracks whether it is serving.
 @MainActor
@@ -21,6 +21,15 @@ final class ServerController: ObservableObject {
     private var healthTask: Task<Void, Never>?
     private var stopRequested = false
     private var errorOnExit: String?
+    /// Set when Hop stops an unresponsive golink in order to start it again.
+    private var restartAfterStop = false
+    /// When Hop restarted golink on its own, to stop retrying a server that keeps failing.
+    private var recentRestarts: [Date] = []
+    private var failedProbes = 0
+    private var wakeObserver: NSObjectProtocol?
+
+    private let maxRestarts = 3
+    private let restartWindow: TimeInterval = 60
 
     private let startTimeout: TimeInterval = 15
     private let startingInterval: UInt64 = 2_000_000_000
@@ -46,11 +55,26 @@ final class ServerController: ObservableObject {
         }
     }
 
+    init() {
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in await self?.checkAfterWake() }
+        }
+    }
+
     // MARK: - Start
 
+    /// Starts golink at the user's request, which also resets the restart limit.
     func start() {
+        recentRestarts = []
+        launchServer()
+    }
+
+    private func launchServer() {
         guard !canStop else { return }
         state = .starting
+        failedProbes = 0
         startTask = Task { await launch() }
     }
 
@@ -143,13 +167,18 @@ final class ServerController: ObservableObject {
     // MARK: - Stop
 
     func stop() {
+        restartAfterStop = false
+        if process != nil { stopRequested = true }
+        stopProcess()
+    }
+
+    private func stopProcess() {
         startTask?.cancel()
         healthTask?.cancel()
         guard let child = process else {
             state = .stopped
             return
         }
-        stopRequested = true
         log.note("Stopping golink (pid \(child.processIdentifier))")
         Task.detached { ProcessUtils.terminate(child) }
     }
@@ -180,6 +209,11 @@ final class ServerController: ObservableObject {
         if stopRequested {
             stopRequested = false
             log.note("golink stopped")
+            if restartAfterStop {
+                restartAfterStop = false
+                launchServer()
+                return
+            }
             if let message = errorOnExit {
                 errorOnExit = nil
                 state = .error(message)
@@ -195,8 +229,61 @@ final class ServerController: ObservableObject {
             try? await Task.sleep(nanoseconds: 200_000_000)
             guard self.process == nil else { return }
             let detail = self.log.lastLine().map(Self.stripTimestamp) ?? "exited with status \(status)"
-            self.state = .error(Self.shorten(detail))
+            if self.allowRestart() {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard self.process == nil, !self.canStop else { return }
+                self.launchServer()
+            } else {
+                self.state = .error(Self.shorten(detail))
+            }
         }
+    }
+
+    // MARK: - Recovery
+
+    /// Records a restart Hop is about to make on its own, or refuses once
+    /// golink has needed `maxRestarts` within `restartWindow`.
+    private func allowRestart() -> Bool {
+        let now = Date()
+        recentRestarts.removeAll { now.timeIntervalSince($0) > restartWindow }
+        guard recentRestarts.count < maxRestarts else {
+            log.note("golink failed \(maxRestarts) times within \(Int(restartWindow)) seconds; not restarting it again. Start it from the menu after checking the log.")
+            return false
+        }
+        recentRestarts.append(now)
+        log.note("Restarting golink (\(recentRestarts.count) of \(maxRestarts))")
+        return true
+    }
+
+    /// Stops a golink that's running but not answering, then starts it again.
+    private func restartUnresponsive() {
+        guard process != nil else { return }
+        guard allowRestart() else {
+            state = .error("server not responding")
+            return
+        }
+        restartAfterStop = true
+        stopRequested = true
+        stopProcess()
+    }
+
+    /// After sleep, check golink straight away rather than at the next timer.
+    private func checkAfterWake() async {
+        guard isProcessRunning, state != .starting else { return }
+        log.note("Mac woke up; checking golink")
+        // Give networking a moment to come back.
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        for attempt in 1...3 {
+            guard isProcessRunning, state != .starting else { return }
+            if await probe() {
+                applyHealth(true)
+                return
+            }
+            if attempt < 3 { try? await Task.sleep(nanoseconds: 3_000_000_000) }
+        }
+        guard isProcessRunning, state != .starting else { return }
+        log.note("golink isn't responding after wake")
+        restartUnresponsive()
     }
 
     private func fail(_ reason: String) {
@@ -240,6 +327,12 @@ final class ServerController: ObservableObject {
                     }
                 } else {
                     self.applyHealth(healthy)
+                    // Two missed checks in a row (a minute apart): restart it.
+                    self.failedProbes = healthy ? 0 : self.failedProbes + 1
+                    if self.failedProbes >= 2 {
+                        self.restartUnresponsive()
+                        return
+                    }
                     delay = self.runningInterval
                 }
             }
