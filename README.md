@@ -1,42 +1,33 @@
 # Hop
 
-A macOS menu bar app that runs a private [tailscale/golink](https://github.com/tailscale/golink)
-server on your own Mac, so `hop/foo` (or `h/foo`) opens your links and no link data leaves the
-laptop.
+Short links like `hop/docs` (or `h/docs`) for your Mac. Hop runs
+[golink](https://github.com/tailscale/golink) locally, so your links never leave your laptop.
 
-## Building
-
-Requires macOS 13+, the Xcode Command Line Tools (`xcode-select --install`) and Go
-(`brew install go`; the build fetches whatever Go version golink needs).
+## Install
 
 ```bash
-./scripts/build-app.sh
-open build/Hop.app
+brew install --cask kaven-raj/hop/hop
 ```
 
-This produces a universal, ad hoc signed `build/Hop.app` with golink bundled inside.
+If macOS won't open it the first time, go to System Settings → Privacy & Security and click
+**Open Anyway**.
 
-## Setting up hop/
+## Use
 
-Until setup runs, golink is at <http://127.0.0.1:18080/>. Choose **Finish Setup…** from the
-menu and enter your admin password once. Hop then:
+- Choose **Finish Setup…** from the menu bar hare and enter your password once. Then `hop/foo`
+  works in your browser. In Safari, add a trailing slash: `hop/foo/`. (Setup adds `hop` and `h`
+  to `/etc/hosts` and a small forwarder on `127.0.0.1:80`; **Advanced → Remove Setup…** undoes it.)
+- Press **⌥⌘H** anywhere to open a link by name.
+- **Share Links…** sends links to friends as a `.hop` file; opening one imports them.
 
-1. Adds `127.0.0.1 hop h` to `/etc/hosts`, between `# BEGIN Hop` and `# END Hop` markers.
-2. Installs a LaunchDaemon, `com.hop.forwarder`, which listens on `127.0.0.1:80` and relays
-   connections to golink. The forwarder runs as the unprivileged `nobody` user.
+Your links are stored in `~/Library/Application Support/Hop`.
 
-Hop itself never runs as root, and nothing listens on anything but `127.0.0.1`.
+## Uninstall
 
-Browsers treat a bare word as a search until they know it's a site. Chrome learns after you
-open `http://hop/` once (Hop does this for your default browser after setup). Safari never
-learns, so add a trailing slash there: `hop/foo/`.
+Choose **Advanced → Remove Setup…** first, then `brew uninstall --cask hop`.
 
-Or press ⌥⌘H in any app to open a link by name. Change the shortcut under **Open Link Shortcut**
-in the menu.
-
-**Advanced → Remove Setup…** undoes both changes and leaves your links alone.
-
-If you delete Hop without removing setup first, clean up by hand:
+<details>
+<summary>Already deleted Hop? Clean up by hand</summary>
 
 ```bash
 sudo launchctl bootout system/com.hop.forwarder
@@ -45,23 +36,16 @@ sudo rm -rf "/Library/Application Support/Hop"
 sudo sed -i '' '/^# BEGIN Hop$/,/^# END Hop$/d' /etc/hosts
 ```
 
-## Data
+</details>
 
-| What | Where |
-| --- | --- |
-| Links | `~/Library/Application Support/Hop/golink.db` |
-| Server log | `~/Library/Logs/Hop/golink.log` |
+## Build from source
 
-**Share Links…** in the menu saves or sends the links you pick as a `.hop` file. Opening one
-(or **Import Links…**) previews what it adds before anything changes. Share with Select All
-doubles as a backup.
+Needs the Xcode Command Line Tools and Go.
 
-golink shows every link as owned by `foo@example.com`, its built-in local user.
+```bash
+./scripts/build-app.sh
+open build/Hop.app
+```
 
-## Development
-
-- **Port:** 18080, set once in `ServerConfig.port` (`Hop/Paths.swift`). Run Finish Setup…
-  again after changing it.
-- **Updating golink:** set `GOLINK_COMMIT` in `scripts/build-golink.sh` to a new commit
-  (`git ls-remote https://github.com/tailscale/golink HEAD`) and rebuild. Small patches in
-  `scripts/golink-patches/` are applied on top; the build stops if one no longer applies.
+`./scripts/package.sh` zips a release into `dist/`. golink is pinned in `scripts/build-golink.sh`,
+with small patches in `scripts/golink-patches/`.

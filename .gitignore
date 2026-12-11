@@ -7,3 +7,6 @@ xcuserdata/
 # Built by scripts/build-golink.sh
 Hop/Resources/golink
 Hop/Resources/golink.commit
+
+# Release zips from scripts/package.sh
+dist/
