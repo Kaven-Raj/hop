@@ -64,7 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         launcher = LauncherController(
             baseURL: { [unowned self] in setup.serverURL },
-            isServerRunning: { [unowned self] in server.state == .running }
+            isServerRunning: { [unowned self] in server.state == .running },
+            note: { [unowned self] in server.log.note($0) }
         )
         hotKey = HotKey { [weak self] in self?.launcher.toggle() }
         applyLauncherShortcut(reportFailure: false)
@@ -134,7 +135,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Browsers treat a bare "hop/foo" as a search until they've
                 // loaded http://hop/ once, so do that for the default browser.
                 UserDefaults.standard.set(true, forKey: DefaultsKey.openedLinkAfterSetup)
-                let opened = NSWorkspace.shared.open(ServerConfig.linkURL)
+                // Going through Safari's Automation route here means its
+                // permission prompt comes up during setup, not on first use.
+                let opened = BrowserOpener.open(ServerConfig.linkURL, launchSafari: true) { server.log.note($0) }
                 server.log.note(opened ? "Opened \(ServerConfig.linkURL) in the default browser"
                                        : "Couldn't open \(ServerConfig.linkURL) in the default browser")
             }
@@ -214,7 +217,7 @@ struct HopMenu: View {
         }
 
         Button("Open \(ServerConfig.linkHost)/") {
-            NSWorkspace.shared.open(setup.serverURL)
+            BrowserOpener.open(setup.serverURL) { server.log.note($0) }
         }
         .disabled(server.state != .running)
 

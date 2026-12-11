@@ -24,6 +24,8 @@
 	<string>13.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Hop opens links in the Safari window you're using.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string></string>
 </dict>

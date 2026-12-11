@@ -10,6 +10,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     private let panel: LauncherPanel
     private let baseURL: () -> URL
     private let isServerRunning: () -> Bool
+    private let note: (String) -> Void
     private var cancellables: Set<AnyCancellable> = []
 
     private let session: URLSession = {
@@ -21,9 +22,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
 
     static let width: CGFloat = 560
 
-    init(baseURL: @escaping () -> URL, isServerRunning: @escaping () -> Bool) {
+    init(baseURL: @escaping () -> URL, isServerRunning: @escaping () -> Bool,
+         note: @escaping (String) -> Void) {
         self.baseURL = baseURL
         self.isServerRunning = isServerRunning
+        self.note = note
         panel = LauncherPanel()
         super.init()
 
@@ -80,7 +83,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
         guard isServerRunning() else { return }
         guard let url = LinkMatcher.url(for: query, base: baseURL()) else { return }
         hide()
-        NSWorkspace.shared.open(url)
+        BrowserOpener.open(url, note: note)
     }
 
     private func loadLinks() {
