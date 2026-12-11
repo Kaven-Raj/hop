@@ -15,7 +15,8 @@ struct HopApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            HopMenu(server: appDelegate.server, setup: appDelegate.setup, app: appDelegate)
+            HopMenu(server: appDelegate.server, setup: appDelegate.setup, loginItem: appDelegate.loginItem,
+                    app: appDelegate)
         } label: {
             MenuBarIcon(server: appDelegate.server)
         }
@@ -27,6 +28,7 @@ struct HopApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let server: ServerController
     let setup: SetupManager
+    let loginItem: LoginItem
     private var signalSources: [DispatchSourceSignal] = []
     private var menuObserver: NSObjectProtocol?
     private var stateObserver: AnyCancellable?
@@ -36,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     override init() {
         server = ServerController()
         setup = SetupManager(log: server.log)
+        loginItem = LoginItem(log: server.log)
         super.init()
         UserDefaults.standard.register(defaults: [
             DefaultsKey.startServerOnLaunch: true,
@@ -53,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 self?.server.refresh()
                 self?.refreshSetup()
+                self?.loginItem.refresh()
             }
         }
 
@@ -164,6 +168,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshSetup()
     }
 
+    // MARK: - Login item
+
+    func setOpenAtLogin(_ enabled: Bool) {
+        if let error = loginItem.set(enabled: enabled) {
+            showAlert(title: "Couldn't change Open at Login", text: error)
+        } else if enabled, loginItem.needsApproval {
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "Allow Hop in Login Items"
+            alert.informativeText = "Hop is switched off in System Settings → General → Login Items. Turn it on there so Hop opens when you log in."
+            alert.addButton(withTitle: "Open System Settings")
+            alert.addButton(withTitle: "Cancel")
+            if alert.runModal() == .alertFirstButtonReturn { loginItem.openSystemSettings() }
+        }
+    }
+
     private func showAlert(title: String, text: String) {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
@@ -206,6 +226,7 @@ struct MenuBarIcon: View {
 struct HopMenu: View {
     @ObservedObject var server: ServerController
     @ObservedObject var setup: SetupManager
+    @ObservedObject var loginItem: LoginItem
     let app: AppDelegate
     @AppStorage(DefaultsKey.startServerOnLaunch) private var startServerOnLaunch = true
     @AppStorage(DefaultsKey.launcherShortcut) private var launcherShortcutID = LauncherShortcut.defaultID
@@ -244,6 +265,11 @@ struct HopMenu: View {
         setupSection
 
         Divider()
+
+        Toggle("Open Hop at Login", isOn: Binding(
+            get: { loginItem.isEnabled },
+            set: { app.setOpenAtLogin($0) }
+        ))
 
         Toggle("Start Server When Hop Opens", isOn: $startServerOnLaunch)
 
