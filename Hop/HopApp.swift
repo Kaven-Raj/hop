@@ -19,7 +19,7 @@ struct HopApp: App {
             HopMenu(server: appDelegate.server, setup: appDelegate.setup, loginItem: appDelegate.loginItem,
                     app: appDelegate)
         } label: {
-            MenuBarIcon(server: appDelegate.server)
+            MenuBarIcon(server: appDelegate.server, setup: appDelegate.setup)
         }
         .menuBarExtraStyle(.menu)
     }
@@ -252,21 +252,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             source.setEventHandler { NSApp.terminate(nil) }
             source.resume()
             signalSources.append(source)
-        }
-    }
-}
-
-struct MenuBarIcon: View {
-    @ObservedObject var server: ServerController
-
-    var body: some View {
-        switch server.state {
-        case .running:
-            Image(systemName: "hare.fill")
-        case .starting, .stopped:
-            Image(systemName: "hare")
-        case .error:
-            Image(systemName: "exclamationmark.triangle")
         }
     }
 }
