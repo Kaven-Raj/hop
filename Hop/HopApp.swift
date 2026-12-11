@@ -6,6 +6,7 @@ enum DefaultsKey {
     static let startServerOnLaunch = "startServerOnLaunch"
     static let openedLinkAfterSetup = "openedLinkAfterSetup"
     static let launcherShortcut = "launcherShortcut"
+    static let launcherTheme = "launcherTheme"
 }
 
 @main
@@ -208,6 +209,7 @@ struct HopMenu: View {
     let app: AppDelegate
     @AppStorage(DefaultsKey.startServerOnLaunch) private var startServerOnLaunch = true
     @AppStorage(DefaultsKey.launcherShortcut) private var launcherShortcutID = LauncherShortcut.defaultID
+    @AppStorage(DefaultsKey.launcherTheme) private var launcherTheme = LauncherTheme.defaultTheme
 
     var body: some View {
         Text(statusText)
@@ -251,6 +253,10 @@ struct HopMenu: View {
         )) {
             ForEach(LauncherShortcut.presets) { Text($0.title).tag($0.id) }
             Text("None").tag(LauncherShortcut.noneID)
+        }
+
+        Picker("Launcher Theme", selection: $launcherTheme) {
+            ForEach(LauncherTheme.allCases) { Text($0.title).tag($0) }
         }
 
         Divider()

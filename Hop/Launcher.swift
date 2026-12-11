@@ -66,6 +66,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
 
     func show() {
+        let theme = LauncherTheme.stored()
+        model.theme = theme
+        panel.appearance = theme.appearance
         model.query = ""
         model.message = isServerRunning() ? nil : "Hop's server isn't running. Start it from the menu bar."
         position()
@@ -153,6 +156,7 @@ final class LauncherModel: ObservableObject {
     /// The highlighted suggestion; nil means Return opens exactly what's typed.
     @Published var selection: Int?
     @Published var message: String?
+    @Published var theme = LauncherTheme.defaultTheme
     var links: [Link] = [] { didSet { update() } }
     weak var field: NSTextField?
 
@@ -198,29 +202,34 @@ struct LauncherView: View {
     static let rowHeight: CGFloat = 40
     static let listPadding: CGFloat = 6
 
+    static let cornerRadius: CGFloat = 12
+
+    private var theme: LauncherTheme { model.theme }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 2) {
                 Text("\(ServerConfig.linkHost)/")
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(.secondary)
-                QueryField(text: $model.query, model: model, onCommand: handle)
+                    .font(theme.font(size: 22, weight: .medium))
+                    .foregroundStyle(theme.isNeon ? AnyShapeStyle(LauncherTheme.Neon.pink) : AnyShapeStyle(.secondary))
+                    .shadow(color: theme.isNeon ? LauncherTheme.Neon.pink.opacity(0.8) : .clear, radius: 6)
+                QueryField(text: $model.query, model: model, theme: theme, onCommand: handle)
             }
             .padding(.horizontal, 18)
             .frame(height: Self.fieldHeight)
 
             if let message = model.message {
-                Divider()
+                divider
                 Text(message)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(theme.font(size: 13))
+                    .foregroundStyle(theme.isNeon ? AnyShapeStyle(LauncherTheme.Neon.yellow) : AnyShapeStyle(.secondary))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 18)
                     .frame(height: Self.messageHeight - 1)
             }
 
             if !model.results.isEmpty {
-                Divider()
+                divider
                 VStack(spacing: 0) {
                     ForEach(Array(model.results.enumerated()), id: \.offset) { index, link in
                         row(link, selected: model.selection == index)
@@ -234,26 +243,55 @@ struct LauncherView: View {
         }
         .frame(width: LauncherController.width)
         .frame(maxHeight: .infinity, alignment: .top)
+        .background { if theme.isNeon { NeonBackdrop(cornerRadius: Self.cornerRadius) } }
+    }
+
+    @ViewBuilder private var divider: some View {
+        if theme.isNeon {
+            Rectangle().fill(LauncherTheme.Neon.pink.opacity(0.4)).frame(height: 1)
+        } else {
+            Divider()
+        }
     }
 
     private func row(_ link: Link, selected: Bool) -> some View {
         HStack(spacing: 12) {
             Text("\(ServerConfig.linkHost)/\(link.short)")
-                .font(.system(size: 14, weight: .medium))
+                .font(theme.font(size: 14, weight: .medium))
+                .foregroundStyle(theme.isNeon ? AnyShapeStyle(selected ? LauncherTheme.Neon.cyan : LauncherTheme.Neon.ice)
+                                              : AnyShapeStyle(.primary))
                 .lineLimit(1)
             Spacer(minLength: 12)
             Text(link.long)
-                .font(.system(size: 12))
-                .foregroundStyle(selected ? .primary : .secondary)
+                .font(theme.font(size: 12))
+                .foregroundStyle(longStyle(selected: selected))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
         .padding(.horizontal, 12)
         .frame(height: Self.rowHeight)
-        .background(
-            RoundedRectangle(cornerRadius: 7)
-                .fill(selected ? Color.accentColor.opacity(0.3) : Color.clear)
-        )
+        .background { highlight(selected: selected) }
+    }
+
+    private func longStyle(selected: Bool) -> AnyShapeStyle {
+        if theme.isNeon { return AnyShapeStyle(selected ? LauncherTheme.Neon.ice : LauncherTheme.Neon.dim) }
+        return selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)
+    }
+
+    @ViewBuilder private func highlight(selected: Bool) -> some View {
+        if !selected {
+            Color.clear
+        } else if theme.isNeon {
+            ZStack(alignment: .leading) {
+                LinearGradient(colors: [LauncherTheme.Neon.pink.opacity(0.28), LauncherTheme.Neon.pink.opacity(0.04)],
+                               startPoint: .leading, endPoint: .trailing)
+                Rectangle().fill(LauncherTheme.Neon.cyan).frame(width: 3)
+                    .shadow(color: LauncherTheme.Neon.cyan, radius: 4)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+        } else {
+            RoundedRectangle(cornerRadius: 7).fill(Color.accentColor.opacity(0.3))
+        }
     }
 
     private func handle(_ command: QueryField.Command) -> Bool {
@@ -276,6 +314,7 @@ struct QueryField: NSViewRepresentable {
 
     @Binding var text: String
     let model: LauncherModel
+    let theme: LauncherTheme
     let onCommand: (Command) -> Bool
 
     func makeNSView(context: Context) -> NSTextField {
@@ -283,8 +322,6 @@ struct QueryField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 22)
-        field.placeholderString = "link name"
         field.cell?.usesSingleLineMode = true
         field.cell?.lineBreakMode = .byTruncatingTail
         field.delegate = context.coordinator
@@ -294,6 +331,10 @@ struct QueryField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
+        if context.coordinator.theme != theme {
+            context.coordinator.theme = theme
+            style(field)
+        }
         if field.stringValue != text {
             field.stringValue = text
             // Keep the cursor at the end after a completion.
@@ -301,10 +342,28 @@ struct QueryField: NSViewRepresentable {
         }
     }
 
+    private func style(_ field: NSTextField) {
+        field.font = theme.nsFont(size: 22)
+        field.textColor = theme.isNeon ? LauncherTheme.Neon.nsCyan : .labelColor
+        field.placeholderAttributedString = NSAttributedString(string: "link name", attributes: [
+            .font: theme.nsFont(size: 22),
+            .foregroundColor: theme.isNeon ? LauncherTheme.Neon.nsDim : NSColor.placeholderTextColor,
+        ])
+        (field.currentEditor() as? NSTextView)?.insertionPointColor = caretColor
+    }
+
+    var caretColor: NSColor { theme.isNeon ? LauncherTheme.Neon.nsPink : .textColor }
+
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: QueryField
+        var theme: LauncherTheme?
+
+        func controlTextDidBeginEditing(_ note: Notification) {
+            guard let field = note.object as? NSTextField else { return }
+            (field.currentEditor() as? NSTextView)?.insertionPointColor = parent.caretColor
+        }
 
         init(parent: QueryField) { self.parent = parent }
 
