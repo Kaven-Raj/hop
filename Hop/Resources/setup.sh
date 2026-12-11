@@ -1,10 +1,10 @@
 #!/bin/bash
-# Makes http://<name>/ reach Hop's local golink server. Must run as root.
-# Safe to run more than once.
+# Makes http://<name>/ reach Hop's local golink server for each name given.
+# Must run as root. Safe to run more than once.
 #
-#   1. Writes "127.0.0.1 <name>" to /etc/hosts between "# BEGIN Hop" and
-#      "# END Hop" markers, replacing any earlier Hop block. Skipped if
-#      another entry already maps <name>.
+#   1. Writes "127.0.0.1 <names>" to /etc/hosts between "# BEGIN Hop" and
+#      "# END Hop" markers, replacing any earlier Hop block. Names that
+#      another entry already maps are left out.
 #   2. Installs hop-forwarder and a LaunchDaemon (com.hop.forwarder). launchd
 #      listens on 127.0.0.1:80 and hands connections to hop-forwarder, which
 #      runs as the unprivileged "nobody" user and relays them to
@@ -14,7 +14,7 @@
 # "set skip on lo0", so pf never sees loopback traffic and the rule has no
 # effect. The launchd socket works regardless.
 #
-# Usage: setup.sh <port> <name>
+# Usage: setup.sh <port> <name>...
 #
 # For testing, HOP_TEST_ROOT prefixes every file path and HOP_DRY_RUN=1
 # prints system commands (launchctl, DNS flush) instead of running them.
@@ -22,12 +22,18 @@ set -euo pipefail
 # Never fail silently: Hop shows this message to the user.
 trap 'echo "setup failed at line $LINENO" >&2' ERR
 
-PORT="${1:-}"
-NAME="${2:-}"
-if ! [[ "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1 || PORT > 65535 )) || ! [[ "$NAME" =~ ^[a-z0-9-]+$ ]]; then
-  echo "usage: $0 <port> <name>" >&2
+usage() {
+  echo "usage: $0 <port> <name>..." >&2
   exit 64
-fi
+}
+PORT="${1:-}"
+[[ "$PORT" =~ ^[0-9]+$ ]] && (( PORT >= 1 && PORT <= 65535 )) || usage
+shift
+NAMES=("$@")
+(( ${#NAMES[@]} > 0 )) || usage
+for name in "${NAMES[@]}"; do
+  [[ "$name" =~ ^[a-z0-9-]+$ ]] || usage
+done
 
 ROOT="${HOP_TEST_ROOT:-}"
 HOSTS="$ROOT/etc/hosts"
@@ -66,15 +72,22 @@ awk '$0 == "# BEGIN Hop" { skip = 1; next }
      skip && $0 == "# END Hop" { skip = 0; next }
      !skip' "$HOSTS" > "$TMP"
 
-# Leave someone else's entry for the name alone.
-if awk -v name="$NAME" '{ sub(/#.*/, "") } NF >= 2 { for (i = 2; i <= NF; i++) if (tolower($i) == name) found = 1 }
-       END { exit !found }' "$TMP"; then
-  echo "hosts: existing entry for $NAME left unchanged"
-else
+# Leave someone else's entry for a name alone.
+OURS=()
+for name in "${NAMES[@]}"; do
+  if awk -v name="$name" '{ sub(/#.*/, "") } NF >= 2 { for (i = 2; i <= NF; i++) if (tolower($i) == name) found = 1 }
+         END { exit !found }' "$TMP"; then
+    echo "hosts: existing entry for $name left unchanged"
+  else
+    OURS+=("$name")
+  fi
+done
+
+if (( ${#OURS[@]} > 0 )); then
   # Start on a new line if the file doesn't end with one.
   if [[ -s "$TMP" && -n "$(tail -c1 "$TMP")" ]]; then echo >> "$TMP"; fi
-  printf '# BEGIN Hop\n127.0.0.1\t%s\n# END Hop\n' "$NAME" >> "$TMP"
-  echo "hosts: $NAME -> 127.0.0.1"
+  printf '# BEGIN Hop\n127.0.0.1\t%s\n# END Hop\n' "${OURS[*]}" >> "$TMP"
+  echo "hosts: ${OURS[*]} -> 127.0.0.1"
 fi
 
 # Write in place, only if changed, to keep the file's owner and permissions.

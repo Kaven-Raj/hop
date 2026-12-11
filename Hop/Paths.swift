@@ -8,8 +8,10 @@ enum ServerConfig {
     static var listenAddress: String { "\(host):\(port)" }
     static var localURL: URL { URL(string: "http://\(listenAddress)/")! }
 
-    /// The name links are typed under, as in hop/foo.
-    static let linkHost = "hop"
+    /// The names links can be typed under, as in hop/foo or h/foo. The first
+    /// is the one Hop shows and opens.
+    static let linkHosts = ["hop", "h"]
+    static var linkHost: String { linkHosts[0] }
     static var linkURL: URL { URL(string: "http://\(linkHost)/")! }
 }
 

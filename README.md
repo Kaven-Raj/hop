@@ -1,7 +1,8 @@
 # Hop
 
 A macOS menu bar app that runs a private [tailscale/golink](https://github.com/tailscale/golink)
-server on your own Mac, so `hop/foo` works in any browser and no link data leaves the laptop.
+server on your own Mac, so `hop/foo` (or `h/foo`) opens your links and no link data leaves the
+laptop.
 
 ## Building
 
@@ -20,13 +21,15 @@ This produces a universal, ad hoc signed `build/Hop.app` with golink bundled ins
 Until setup runs, golink is at <http://127.0.0.1:18080/>. Choose **Finish Setup…** from the
 menu and enter your admin password once. Hop then:
 
-1. Adds `127.0.0.1 hop` to `/etc/hosts`, between `# BEGIN Hop` and `# END Hop` markers.
+1. Adds `127.0.0.1 hop h` to `/etc/hosts`, between `# BEGIN Hop` and `# END Hop` markers.
 2. Installs a LaunchDaemon, `com.hop.forwarder`, which listens on `127.0.0.1:80` and relays
    connections to golink. The forwarder runs as the unprivileged `nobody` user.
 
-Hop itself never runs as root, and nothing listens on anything but `127.0.0.1`. When setup finishes,
-Hop opens `http://hop/` in your default browser so it learns the name; in any other browser,
-type `http://hop/` once. After that, `hop/foo` works directly.
+Hop itself never runs as root, and nothing listens on anything but `127.0.0.1`.
+
+Browsers treat a bare word as a search until they know it's a site. Chrome learns after you
+open `http://hop/` once (Hop does this for your default browser after setup). Safari never
+learns, so add a trailing slash there: `hop/foo/`.
 
 **Advanced → Remove Setup…** undoes both changes and leaves your links alone.
 

@@ -26,7 +26,12 @@ final class SetupManager: ObservableObject {
         case unknown
     }
 
+    /// How the main name (hop) resolves.
     @Published private(set) var hosts: HostsStatus = .missing
+    /// Names with no hosts entry at all, Hop's or anyone else's.
+    @Published private(set) var unmappedNames: [String] = []
+    /// Hop's marked block is in /etc/hosts.
+    @Published private(set) var hostsBlockInstalled = false
     @Published private(set) var daemonInstalled = false
     @Published private(set) var forwarding: ForwardingStatus = .unknown
 
@@ -51,13 +56,15 @@ final class SetupManager: ObservableObject {
 
     /// The hosts entry and forwarder are in place, and links haven't been
     /// seen to fail.
-    var isComplete: Bool { hostsResolvesLocally && daemonInstalled && forwarding != .fails }
+    var isComplete: Bool {
+        hostsResolvesLocally && unmappedNames.isEmpty && daemonInstalled && forwarding != .fails
+    }
 
     /// http://hop/ has been seen reaching golink.
     var isVerified: Bool { isComplete && forwarding == .works }
 
     /// Anything Hop installed is present, so Remove Setup has work to do.
-    var hasAnythingInstalled: Bool { hosts == .hop || daemonInstalled }
+    var hasAnythingInstalled: Bool { hostsBlockInstalled || daemonInstalled }
 
     /// Setup ran before but links aren't working now.
     var needsRepair: Bool { hasAnythingInstalled && !isComplete }
@@ -70,7 +77,11 @@ final class SetupManager: ObservableObject {
     /// Re-reads setup state. If `serverRunning`, also checks that
     /// http://hop/ actually reaches golink.
     func refresh(serverRunning: Bool) async {
-        hosts = Self.readHostsStatus()
+        let text = (try? String(contentsOf: Self.hostsFile, encoding: .utf8)) ?? ""
+        hosts = Self.hostsStatus(in: text)
+        let mapped = Self.mappedNames(in: text)
+        unmappedNames = ServerConfig.linkHosts.filter { !mapped.contains($0) }
+        hostsBlockInstalled = text.split(whereSeparator: \.isNewline).contains("# BEGIN Hop")
         daemonInstalled = FileManager.default.fileExists(atPath: Self.daemonPlist.path)
 
         guard serverRunning, hostsResolvesLocally, daemonInstalled else {
@@ -85,22 +96,36 @@ final class SetupManager: ObservableObject {
         forwarding = status
     }
 
-    private static func readHostsStatus() -> HostsStatus {
-        guard let text = try? String(contentsOf: hostsFile, encoding: .utf8) else { return .missing }
+    private static func hostsStatus(in text: String) -> HostsStatus {
+        var inHopBlock = false
         var otherAddress: String?
-        for rawLine in text.split(whereSeparator: \.isNewline) {
-            let line = String(rawLine)
-            if line == "# BEGIN Hop" { return .hop }
-            let content = line.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
-            let fields = content.split(whereSeparator: { $0 == " " || $0 == "\t" })
-            guard fields.count >= 2,
-                  fields.dropFirst().contains(where: { $0.lowercased() == ServerConfig.linkHost }) else { continue }
-            let address = String(fields[0])
+        for line in text.split(whereSeparator: \.isNewline) {
+            if line == "# BEGIN Hop" { inHopBlock = true; continue }
+            if line == "# END Hop" { inHopBlock = false; continue }
+            guard let (address, names) = entry(line), names.contains(ServerConfig.linkHost) else { continue }
+            if inHopBlock { return .hop }
             if address == "127.0.0.1" { return .existingLoopback }
             otherAddress = otherAddress ?? address
         }
         if let otherAddress { return .existingOther(address: otherAddress) }
         return .missing
+    }
+
+    /// Every lowercased name that some hosts entry maps.
+    private static func mappedNames(in text: String) -> Set<String> {
+        var names = Set<String>()
+        for line in text.split(whereSeparator: \.isNewline) {
+            if let (_, lineNames) = entry(line) { names.formUnion(lineNames) }
+        }
+        return names
+    }
+
+    /// The address and names of a hosts line, ignoring comments.
+    private static func entry(_ line: Substring) -> (address: String, names: [String])? {
+        let content = line.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+        let fields = content.split(whereSeparator: { $0 == " " || $0 == "\t" })
+        guard fields.count >= 2 else { return nil }
+        return (String(fields[0]), fields.dropFirst().map { $0.lowercased() })
     }
 
     /// True if http://hop/ returns golink's home page.
@@ -127,8 +152,8 @@ final class SetupManager: ObservableObject {
         log.note("Running setup")
         return runPrivileged(
             script: "setup",
-            arguments: [String(ServerConfig.port), ServerConfig.linkHost],
-            prompt: "Hop needs your password once to make \(ServerConfig.linkHost)/ links work on this Mac."
+            arguments: [String(ServerConfig.port)] + ServerConfig.linkHosts,
+            prompt: "Hop needs your password once to make \(Self.namesForPrompt) links work on this Mac."
         )
     }
 
@@ -138,7 +163,7 @@ final class SetupManager: ObservableObject {
         return runPrivileged(
             script: "teardown",
             arguments: [],
-            prompt: "Hop needs your password to remove its \(ServerConfig.linkHost)/ setup."
+            prompt: "Hop needs your password to remove its \(Self.namesForPrompt) setup."
         )
     }
 
@@ -171,6 +196,11 @@ final class SetupManager: ObservableObject {
             log.note("\(script): \(line)")
         }
         return .succeeded
+    }
+
+    /// "hop/ and h/"
+    private static var namesForPrompt: String {
+        ServerConfig.linkHosts.map { "\($0)/" }.joined(separator: " and ")
     }
 
     private static func shellQuote(_ s: String) -> String {
