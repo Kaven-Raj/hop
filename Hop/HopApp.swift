@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum DefaultsKey {
     static let startServerOnLaunch = "startServerOnLaunch"
@@ -33,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuObserver: NSObjectProtocol?
     private var stateObserver: AnyCancellable?
     private(set) var launcher: LauncherController!
+    private let windows = WindowPresenter()
     private var hotKey: HotKey?
 
     override init() {
@@ -168,6 +170,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshSetup()
     }
 
+    // MARK: - Sharing links
+
+    func showShareLinks() {
+        windows.show(id: "share", title: "Share Links", size: NSSize(width: 580, height: 520)) {
+            ShareLinksView(model: ShareLinksModel(), serverRunning: { [unowned self] in server.state == .running })
+        }
+    }
+
+    func chooseLinksToImport() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.hopLinks, .json, .plainText]
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a .hop file someone shared with you, or a golink export."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        importLinks(from: url)
+    }
+
+    func importLinks(from url: URL) {
+        let id = "import:\(url.standardizedFileURL.path)"
+        windows.show(id: id, title: "Import Links", size: NSSize(width: 600, height: 540)) {
+            ImportLinksView(
+                model: ImportLinksModel(
+                    fileURL: url,
+                    waitForServer: { [unowned self] in await waitForRunningServer() },
+                    note: { [unowned self] in server.log.note($0) }
+                ),
+                close: { [unowned self] in windows.close(id: id) }
+            )
+        }
+    }
+
+    /// Opening a .hop file can launch Hop, so give the server a moment to start.
+    private func waitForRunningServer() async -> Bool {
+        for _ in 0..<80 where server.state != .running {
+            if case .error = server.state { return false }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return server.state == .running
+    }
+
+    /// Double-clicking a .hop file, or dropping one on Hop.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        urls.forEach(importLinks(from:))
+    }
+
     // MARK: - Login item
 
     func setOpenAtLogin(_ enabled: Bool) {
@@ -248,6 +296,9 @@ struct HopMenu: View {
             app.launcher.show()
         }
         .keyboardShortcut(LauncherShortcut.preset(id: launcherShortcutID)?.keyboardShortcut)
+
+        Button("Share Links…") { app.showShareLinks() }
+        Button("Import Links…") { app.chooseLinksToImport() }
 
         Divider()
 

@@ -52,8 +52,11 @@ sudo sed -i '' '/^# BEGIN Hop$/,/^# END Hop$/d' /etc/hosts
 | Links | `~/Library/Application Support/Hop/golink.db` |
 | Server log | `~/Library/Logs/Hop/golink.log` |
 
-Back up your links from `http://hop/.export` (one JSON object per line). golink shows every
-link as owned by `foo@example.com`, its built-in local user.
+**Share Links…** in the menu saves or sends the links you pick as a `.hop` file. Opening one
+(or **Import Links…**) previews what it adds before anything changes. Share with Select All
+doubles as a backup.
+
+golink shows every link as owned by `foo@example.com`, its built-in local user.
 
 ## Development
 
