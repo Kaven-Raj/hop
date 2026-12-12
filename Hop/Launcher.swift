@@ -164,7 +164,10 @@ final class LauncherModel: ObservableObject {
 
     private func update() {
         results = LinkMatcher.suggestions(for: query, in: links)
-        if let first = results.first, LinkMatcher.completes(query, to: first) {
+        // Pick the first suggestion if it completes the name, or if nothing
+        // matched by name and the list is all address matches.
+        if let first = results.first,
+           LinkMatcher.completes(query, to: first) || LinkMatcher.isAddressMatch(query, first) {
             selection = 0
         } else {
             selection = nil

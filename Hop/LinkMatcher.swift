@@ -70,8 +70,9 @@ enum LinkMatcher {
         s.lowercased().replacingOccurrences(of: "-", with: "")
     }
 
-    /// Links whose names start with, then contain, the typed name. With
-    /// nothing typed, the most used links.
+    /// Links whose names start with, then contain, the typed name, followed
+    /// by links whose addresses contain it. With nothing typed, the most used
+    /// links.
     static func suggestions(for query: String, in links: [Link], limit: Int = 6) -> [Link] {
         let name = normalize(split(query).name)
         guard !name.isEmpty else {
@@ -82,12 +83,32 @@ enum LinkMatcher {
             let n = normalize($0.short)
             return !n.hasPrefix(name) && n.contains(name)
         }
+        let byAddress = links.filter { isAddressMatch(query, $0) }
         let rank: (Link, Link) -> Bool = { a, b in
             let aExact = normalize(a.short) == name, bExact = normalize(b.short) == name
             if aExact != bExact { return aExact }
             return byUse(a, b)
         }
-        return Array((prefix.sorted(by: rank) + contains.sorted(by: byUse)).prefix(limit))
+        return Array((prefix.sorted(by: rank) + contains.sorted(by: byUse) + byAddress.sorted(by: byUse)).prefix(limit))
+    }
+
+    /// True if this link turned up only because its address contains what's
+    /// typed. Needs two characters, since one matches nearly every address,
+    /// and doesn't apply once there's a path after the name.
+    static func isAddressMatch(_ query: String, _ link: Link) -> Bool {
+        let (rawName, rest) = split(query)
+        let typed = rawName.lowercased()
+        guard rest == nil, typed.count >= 2, !normalize(link.short).contains(normalize(rawName)) else { return false }
+        return bareAddress(link.long).contains(typed)
+    }
+
+    /// The address without its scheme or "www.", so "http" doesn't match everything.
+    private static func bareAddress(_ long: String) -> String {
+        var s = long.lowercased()
+        for prefix in ["https://", "http://", "www."] where s.hasPrefix(prefix) {
+            s.removeFirst(prefix.count)
+        }
+        return s
     }
 
     /// True if the typed name is the start of this link's name, so it's a
