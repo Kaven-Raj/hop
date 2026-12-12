@@ -8,6 +8,7 @@ enum DefaultsKey {
     static let openedLinkAfterSetup = "openedLinkAfterSetup"
     static let launcherShortcut = "launcherShortcut"
     static let launcherTheme = "launcherTheme"
+    static let shownWelcome = "shownWelcome"
 }
 
 @main
@@ -80,6 +81,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshSetup()
         if UserDefaults.standard.bool(forKey: DefaultsKey.startServerOnLaunch) {
             server.start()
+        }
+
+        if !UserDefaults.standard.bool(forKey: DefaultsKey.shownWelcome) {
+            UserDefaults.standard.set(true, forKey: DefaultsKey.shownWelcome)
+            showWelcome()
+        }
+    }
+
+    func showWelcome() {
+        windows.show(id: "welcome", title: "Welcome to Hop", size: WelcomeView.size, resizable: false) {
+            WelcomeView(server: server, setup: setup, loginItem: loginItem, app: self,
+                        close: { [unowned self] in windows.close(id: "welcome") })
         }
     }
 
@@ -322,6 +335,8 @@ struct HopMenu: View {
         }
 
         Divider()
+
+        Button("Welcome to Hop…") { app.showWelcome() }
 
         Button("Quit Hop") {
             NSApp.terminate(nil)

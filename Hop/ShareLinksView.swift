@@ -7,18 +7,20 @@ import UniformTypeIdentifiers
 final class WindowPresenter: NSObject, NSWindowDelegate {
     private var windows: [String: NSWindow] = [:]
 
-    func show<Content: View>(id: String, title: String, size: NSSize, @ViewBuilder content: () -> Content) {
+    func show<Content: View>(id: String, title: String, size: NSSize, resizable: Bool = true,
+                             @ViewBuilder content: () -> Content) {
         if let window = windows[id] {
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
             return
         }
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                              styleMask: [.titled, .closable, .resizable, .miniaturizable],
+                              styleMask: resizable ? [.titled, .closable, .resizable, .miniaturizable]
+                                                   : [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
         window.title = title
         window.isReleasedWhenClosed = false
-        window.contentMinSize = NSSize(width: 460, height: 320)
+        if resizable { window.contentMinSize = NSSize(width: 460, height: 320) }
         window.contentViewController = NSHostingController(rootView: content())
         window.setContentSize(size)
         window.identifier = NSUserInterfaceItemIdentifier(id)
