@@ -8,6 +8,7 @@ import SwiftUI
 final class LauncherController: NSObject, NSWindowDelegate {
     private let model = LauncherModel()
     private let panel: LauncherPanel
+    private let effect = NSVisualEffectView()
     private let baseURL: () -> URL
     private let isServerRunning: () -> Bool
     private let note: (String) -> Void
@@ -30,7 +31,6 @@ final class LauncherController: NSObject, NSWindowDelegate {
         panel = LauncherPanel()
         super.init()
 
-        let effect = NSVisualEffectView()
         effect.material = .popover
         effect.state = .active
         effect.blendingMode = .behindWindow
@@ -69,6 +69,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
         let theme = LauncherTheme.stored()
         model.theme = theme
         panel.appearance = theme.appearance
+        effect.layer?.cornerRadius = theme.cornerRadius
+        panel.invalidateShadow()
         model.query = ""
         model.message = isServerRunning() ? nil : "Hop's server isn't running. Start it from the menu bar."
         position()
@@ -104,7 +106,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // MARK: - Layout
 
     private func height(rows: Int, message: String?) -> CGFloat {
-        var h = LauncherView.fieldHeight
+        var h = LauncherView.fieldHeight + model.theme.headerHeight
         if message != nil { h += LauncherView.messageHeight }
         if rows > 0 { h += LauncherView.listPadding * 2 + CGFloat(rows) * LauncherView.rowHeight }
         return h
@@ -208,28 +210,42 @@ struct LauncherView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if theme == .retro { RetroTitleBar(close: onCancel) }
+
             HStack(spacing: 2) {
                 Text("\(ServerConfig.linkHost)/")
-                    .font(theme.font(size: 22, weight: .medium))
-                    .foregroundStyle(theme.isNeon ? AnyShapeStyle(LauncherTheme.Neon.pink) : AnyShapeStyle(.secondary))
-                    .shadow(color: theme.isNeon ? LauncherTheme.Neon.pink.opacity(0.8) : .clear, radius: 6)
+                    .font(theme.font(size: theme.fieldFontSize, weight: .medium))
+                    .foregroundStyle(theme.prefixStyle)
+                    .shadow(color: theme.glow ?? .clear, radius: 6)
                 QueryField(text: $model.query, model: model, theme: theme, onCommand: handle)
+                    .shadow(color: theme == .terminal ? theme.glow ?? .clear : .clear, radius: 4)
+                    // Drawn here rather than by the text field, which places it too high in some fonts.
+                    .overlay(alignment: .leading) {
+                        if model.query.isEmpty {
+                            Text("link name")
+                                .font(theme.font(size: theme.fieldFontSize))
+                                .foregroundStyle(Color(nsColor: theme.placeholderColor))
+                                .padding(.leading, 2)
+                                .allowsHitTesting(false)
+                        }
+                    }
             }
             .padding(.horizontal, 18)
             .frame(height: Self.fieldHeight)
+            .background { if theme == .retro { RetroWell().padding(.horizontal, 8).padding(.vertical, 9) } }
 
             if let message = model.message {
-                divider
+                ThemeDivider(theme: theme)
                 Text(message)
                     .font(theme.font(size: 13))
-                    .foregroundStyle(theme.isNeon ? AnyShapeStyle(LauncherTheme.Neon.yellow) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(theme.messageStyle)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 18)
                     .frame(height: Self.messageHeight - 1)
             }
 
             if !model.results.isEmpty {
-                divider
+                ThemeDivider(theme: theme)
                 VStack(spacing: 0) {
                     ForEach(Array(model.results.enumerated()), id: \.offset) { index, link in
                         row(link, selected: model.selection == index)
@@ -239,58 +255,35 @@ struct LauncherView: View {
                     }
                 }
                 .padding(Self.listPadding)
+                .background { if theme == .retro { RetroWell().padding(4) } }
             }
         }
         .frame(width: LauncherController.width)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background { if theme.isNeon { NeonBackdrop(cornerRadius: Self.cornerRadius) } }
-    }
-
-    @ViewBuilder private var divider: some View {
-        if theme.isNeon {
-            Rectangle().fill(LauncherTheme.Neon.pink.opacity(0.4)).frame(height: 1)
-        } else {
-            Divider()
-        }
+        .background { if !theme.isPlain { ThemeBackdrop(theme: theme) } }
     }
 
     private func row(_ link: Link, selected: Bool) -> some View {
         HStack(spacing: 12) {
             Text("\(ServerConfig.linkHost)/\(link.short)")
                 .font(theme.font(size: 14, weight: .medium))
-                .foregroundStyle(theme.isNeon ? AnyShapeStyle(selected ? LauncherTheme.Neon.cyan : LauncherTheme.Neon.ice)
-                                              : AnyShapeStyle(.primary))
+                .foregroundStyle(theme.shortStyle(selected: selected))
+                .shadow(color: !selected ? theme.glow?.opacity(0.5) ?? .clear : .clear, radius: 3)
                 .lineLimit(1)
             Spacer(minLength: 12)
             Text(link.long)
                 .font(theme.font(size: 12))
-                .foregroundStyle(longStyle(selected: selected))
+                .foregroundStyle(theme.longStyle(selected: selected))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
         .padding(.horizontal, 12)
         .frame(height: Self.rowHeight)
-        .background { highlight(selected: selected) }
-    }
-
-    private func longStyle(selected: Bool) -> AnyShapeStyle {
-        if theme.isNeon { return AnyShapeStyle(selected ? LauncherTheme.Neon.ice : LauncherTheme.Neon.dim) }
-        return selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)
-    }
-
-    @ViewBuilder private func highlight(selected: Bool) -> some View {
-        if !selected {
-            Color.clear
-        } else if theme.isNeon {
-            ZStack(alignment: .leading) {
-                LinearGradient(colors: [LauncherTheme.Neon.pink.opacity(0.28), LauncherTheme.Neon.pink.opacity(0.04)],
-                               startPoint: .leading, endPoint: .trailing)
-                Rectangle().fill(LauncherTheme.Neon.cyan).frame(width: 3)
-                    .shadow(color: LauncherTheme.Neon.cyan, radius: 4)
+        .background { if selected { ThemeHighlight(theme: theme) } }
+        .overlay(alignment: .bottom) {
+            if theme == .paper {
+                Rectangle().fill(LauncherTheme.Paper.rule.opacity(0.35)).frame(height: 1)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 3))
-        } else {
-            RoundedRectangle(cornerRadius: 7).fill(Color.accentColor.opacity(0.3))
         }
     }
 
@@ -343,16 +336,12 @@ struct QueryField: NSViewRepresentable {
     }
 
     private func style(_ field: NSTextField) {
-        field.font = theme.nsFont(size: 22)
-        field.textColor = theme.isNeon ? LauncherTheme.Neon.nsCyan : .labelColor
-        field.placeholderAttributedString = NSAttributedString(string: "link name", attributes: [
-            .font: theme.nsFont(size: 22),
-            .foregroundColor: theme.isNeon ? LauncherTheme.Neon.nsDim : NSColor.placeholderTextColor,
-        ])
+        field.font = theme.nsFont(size: theme.fieldFontSize)
+        field.textColor = theme.textColor
         (field.currentEditor() as? NSTextView)?.insertionPointColor = caretColor
     }
 
-    var caretColor: NSColor { theme.isNeon ? LauncherTheme.Neon.nsPink : .textColor }
+    var caretColor: NSColor { theme.caretColor }
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
