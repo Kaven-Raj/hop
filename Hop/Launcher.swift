@@ -43,7 +43,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
         effect.state = .active
         effect.blendingMode = .behindWindow
         effect.wantsLayer = true
-        effect.layer?.cornerRadius = 12
+        effect.layer?.cornerRadius = LauncherTheme.defaultTheme.cornerRadius
         effect.layer?.masksToBounds = true
 
         let hosting = NSHostingView(rootView: LauncherView(model: model, onOpen: { [weak self] in self?.open($0) },

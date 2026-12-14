@@ -41,8 +41,8 @@ enum LauncherTheme: String, CaseIterable, Identifiable {
     var cornerRadius: CGFloat {
         switch self {
         case .retro: 0
-        case .paper, .terminal: 6
-        default: 12
+        case .paper, .terminal: 12
+        default: 18
         }
     }
 
@@ -319,7 +319,8 @@ struct ThemeHighlight: View {
         case .highContrast:
             RoundedRectangle(cornerRadius: 4).fill(LauncherTheme.HighContrast.yellow)
         default:
-            RoundedRectangle(cornerRadius: 7).fill(Color.accentColor.opacity(0.3))
+            // The panel's radius less the list's padding, so the curves line up.
+            RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.3))
         }
     }
 }
