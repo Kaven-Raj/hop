@@ -236,11 +236,7 @@ struct ThemeBackdrop: View {
                 }
             case .terminal:
                 ZStack {
-                    shape.fill(LauncherTheme.Phosphor.night.opacity(0.96))
-                    RadialGradient(colors: [LauncherTheme.Phosphor.green.opacity(0.07), .clear],
-                                   center: .center, startRadius: 0, endRadius: 320)
-                        .clipShape(shape)
-                    Scanlines(opacity: 0.045).clipShape(shape)
+                    shape.fill(Color.black)
                     shape.strokeBorder(LauncherTheme.Phosphor.dim.opacity(0.7), lineWidth: 1)
                 }
             case .retro:
