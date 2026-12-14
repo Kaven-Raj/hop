@@ -117,10 +117,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if hotKey?.register(shortcut) != true {
-            server.log.note("Couldn't use \(shortcut.title) for the launcher; another app may be using it")
+            let reason: String
+            if case .doubleTap = shortcut.trigger {
+                reason = "macOS wouldn't let Hop watch the Command keys."
+            } else {
+                reason = "Another app may be using it."
+            }
+            server.log.note("Couldn't use \(shortcut.title) for the launcher. \(reason)")
             if reportFailure {
                 showAlert(title: "\(shortcut.title) isn't available",
-                          text: "Another app may be using it. Choose a different launcher shortcut from the menu.")
+                          text: "\(reason) Choose a different launcher shortcut from the menu.")
             }
         }
     }
