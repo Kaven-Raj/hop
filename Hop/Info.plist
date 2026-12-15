@@ -64,7 +64,7 @@
 		</dict>
 	</array>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Hop opens links in the Safari window you're using.</string>
+	<string>Hop opens links in the Safari or Chrome window on your current desktop.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string></string>
 </dict>
