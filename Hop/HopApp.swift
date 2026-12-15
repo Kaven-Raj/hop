@@ -9,6 +9,15 @@ enum DefaultsKey {
     static let launcherShortcut = "launcherShortcut"
     static let launcherTheme = "launcherTheme"
     static let shownWelcome = "shownWelcome"
+    static let addedStarterLinks = "addedStarterLinks"
+}
+
+/// Links a new install starts with, so there's something to try.
+enum StarterLinks {
+    static let entries = [
+        LinkFile.Entry(short: "google", long: "https://www.google.com"),
+        LinkFile.Entry(short: "gmail", long: "https://mail.google.com"),
+    ]
 }
 
 @main
@@ -37,6 +46,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var launcher: LauncherController!
     private let windows = WindowPresenter()
     private var hotKey: HotKey?
+    /// True on a fresh install until the starter links are saved.
+    private var needsStarterLinks = false
 
     override init() {
         server = ServerController()
@@ -51,6 +62,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         handleTerminationSignals()
+
+        // Only a new install gets starter links; anyone with a database keeps it as is.
+        if !UserDefaults.standard.bool(forKey: DefaultsKey.addedStarterLinks) {
+            if FileManager.default.fileExists(atPath: Paths.database.path) {
+                UserDefaults.standard.set(true, forKey: DefaultsKey.addedStarterLinks)
+            } else {
+                needsStarterLinks = true
+            }
+        }
 
         // Hop has no other menus, so any menu opening is ours.
         menuObserver = NotificationCenter.default.addObserver(
@@ -67,7 +87,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         stateObserver = server.$state
             .removeDuplicates()
             .sink { [weak self] state in
-                if state == .running { self?.refreshSetup(serverRunning: true) }
+                guard state == .running else { return }
+                self?.refreshSetup(serverRunning: true)
+                self?.addStarterLinksIfNeeded()
             }
 
         launcher = LauncherController(
@@ -166,6 +188,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let opened = BrowserOpener.open(ServerConfig.linkURL, launchSafari: true) { server.log.note($0) }
                 server.log.note(opened ? "Opened \(ServerConfig.linkURL) in the default browser"
                                        : "Couldn't open \(ServerConfig.linkURL) in the default browser")
+            }
+        }
+    }
+
+    private func addStarterLinksIfNeeded() {
+        guard needsStarterLinks else { return }
+        needsStarterLinks = false
+        Task {
+            let client = GolinkClient()
+            do {
+                let existing = Set(try await client.links().map(\.short))
+                for entry in StarterLinks.entries where !existing.contains(entry.short) {
+                    try await client.save(entry)
+                }
+                UserDefaults.standard.set(true, forKey: DefaultsKey.addedStarterLinks)
+                server.log.note("Added starter links")
+            } catch {
+                // Try again the next time the server comes up.
+                needsStarterLinks = true
+                server.log.note("Couldn't add starter links: \(error.localizedDescription)")
             }
         }
     }
