@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds tailscale/golink at a pinned commit as a universal (arm64 + x86_64)
-# macOS binary and copies it to Hop/Resources/golink.
+# macOS binary and copies it, with its license, to Hop/Resources.
 #
 # Patches in scripts/golink-patches/ are applied on top of the pinned commit.
 #
@@ -17,11 +17,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="${GOLINK_OUT_DIR:-$ROOT/Hop/Resources}"
 OUT="$OUT_DIR/golink"
 STAMP="$OUT_DIR/golink.commit"
+LICENSE_OUT="$OUT_DIR/golink-LICENSE"
 WORK="${GOLINK_WORK_DIR:-$ROOT/.build/golink-src}"
 PATCHES=("$ROOT"/scripts/golink-patches/*.patch)
 BUILD_ID="$GOLINK_COMMIT $(cat "${PATCHES[@]}" | shasum -a 256 | cut -c1-16)"
 
-if [[ -x "$OUT" && -f "$STAMP" && "$(cat "$STAMP")" == "$BUILD_ID" && "${1:-}" != "--force" ]]; then
+if [[ -x "$OUT" && -f "$LICENSE_OUT" && -f "$STAMP" && "$(cat "$STAMP")" == "$BUILD_ID" && "${1:-}" != "--force" ]]; then
   echo "golink $GOLINK_COMMIT already built at $OUT"
   exit 0
 fi
@@ -53,5 +54,6 @@ done
 
 lipo -create -output "$OUT" "$WORK/bin/golink-arm64" "$WORK/bin/golink-amd64"
 chmod 755 "$OUT"
+cp "$WORK/LICENSE" "$LICENSE_OUT"
 echo "$BUILD_ID" > "$STAMP"
 lipo -info "$OUT"

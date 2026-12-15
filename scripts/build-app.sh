@@ -42,8 +42,9 @@ lipo -create -output "$APP/Contents/MacOS/Hop" "$OBJ/Hop-arm64" "$OBJ/Hop-x86_64
 lipo -create -output "$APP/Contents/Resources/hop-forwarder" \
   "$OBJ/hop-forwarder-arm64" "$OBJ/hop-forwarder-x86_64"
 cp "$ROOT/Hop/Info.plist" "$APP/Contents/Info.plist"
-cp "$ROOT/Hop/Resources/golink" "$ROOT/Hop/Resources/setup.sh" "$ROOT/Hop/Resources/teardown.sh" \
-  "$APP/Contents/Resources/"
+cp "$ROOT/Hop/Resources/golink" "$ROOT/Hop/Resources/golink-LICENSE" \
+  "$ROOT/Hop/Resources/setup.sh" "$ROOT/Hop/Resources/teardown.sh" "$APP/Contents/Resources/"
+cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
 
 # Sign the nested binaries first, then the app.
 codesign --force --sign - "$APP/Contents/Resources/golink"
