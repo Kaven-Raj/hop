@@ -62,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         handleTerminationSignals()
+        BrowserOpener.prepare()
 
         // Only a new install gets starter links; anyone with a database keeps it as is.
         if !UserDefaults.standard.bool(forKey: DefaultsKey.addedStarterLinks) {

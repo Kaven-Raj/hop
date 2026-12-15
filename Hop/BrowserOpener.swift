@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 
 /// Opens a link in the default browser.
 ///
@@ -62,33 +63,22 @@ enum BrowserOpener {
         }
     }
 
-    private static func quoted(_ url: URL) -> String {
-        "\"" + url.absoluteString
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"") + "\""
-    }
+    // MARK: - Scripts
 
-    /// Runs a script; returns nil on success, or a short description of what went wrong.
-    private static func run(_ script: NSAppleScript?) -> String? {
-        guard let script else { return "script didn't compile" }
-        var error: NSDictionary?
-        script.executeAndReturnError(&error)
-        guard let error else { return nil }
-        let number = error[NSAppleScript.errorNumber] as? Int ?? 0
-        let message = error[NSAppleScript.errorMessage] as? String ?? "unknown error"
-        return "\(message), \(number)"
-    }
+    /// Each script is a handler compiled once and then called with the link,
+    /// since compiling takes about 50 ms. They're only compiled for the
+    /// default browser, which is installed: compiling a script for an app
+    /// that isn't installed can fail.
 
-    /// Returns nil on success, or a short description of what went wrong.
-    private static func openInSafariHere(_ url: URL) -> String? {
-        // Safari's AppleScript window ids are these window numbers.
-        let here = "{" + windowsHere(of: safariID).map(String.init).joined(separator: ", ") + "}"
-        // The on-screen list can include windows that aren't browser windows,
-        // such as Settings, so take the first one Safari has tabs for.
-        let source = """
+    /// Puts the link in a new tab of the first of `windowIDs` that's a browser
+    /// window, or in a new window if none is. Safari's AppleScript window ids
+    /// are window numbers. The on-screen list can include windows that aren't
+    /// browser windows, such as Settings, so take the first one with tabs.
+    private static let safariScript = compile("""
+    on openLink(theURL, windowIDs)
         tell application id "\(safariID)"
             set targetWindow to missing value
-            repeat with windowID in \(here)
+            repeat with windowID in windowIDs
                 try
                     set candidate to window id (contents of windowID)
                     count of tabs of candidate
@@ -97,26 +87,87 @@ enum BrowserOpener {
                 end try
             end repeat
             if targetWindow is missing value then
-                make new document with properties {URL:\(quoted(url))}
+                make new document with properties {URL:theURL}
             else
                 tell targetWindow
-                    set newTab to make new tab at end of tabs with properties {URL:\(quoted(url))}
+                    set newTab to make new tab at end of tabs with properties {URL:theURL}
                     set current tab to newTab
                     set index to 1
                 end tell
             end if
             activate
         end tell
-        """
-        return run(NSAppleScript(source: source))
+    end openLink
+    """)
+
+    private static let chromeNewWindowScript = compile("""
+    on openLink(theURL)
+        tell application id "\(chromeID)"
+            set newWindow to make new window
+            set URL of active tab of newWindow to theURL
+            activate
+        end tell
+    end openLink
+    """)
+
+    private static let chromeActivateScript = compile("""
+    on activateChrome()
+        tell application id "\(chromeID)" to activate
+    end activateChrome
+    """)
+
+    /// Compiles the default browser's scripts ahead of the first link, so
+    /// opening one doesn't wait for them.
+    static func prepare() {
+        switch defaultBrowserID(for: ServerConfig.linkURL) {
+        case safariID: _ = safariScript
+        case chromeID: _ = (chromeNewWindowScript, chromeActivateScript)
+        default: break
+        }
     }
 
-    /// Compiled once: it's the same every time, and compiling takes a while.
-    private static let activateChrome: NSAppleScript? = {
-        let script = NSAppleScript(source: "tell application id \"\(chromeID)\" to activate")
-        script?.compileAndReturnError(nil)
-        return script
-    }()
+    private static func compile(_ source: String) -> NSAppleScript? {
+        guard let script = NSAppleScript(source: source) else { return nil }
+        var error: NSDictionary?
+        return script.compileAndReturnError(&error) ? script : nil
+    }
+
+    /// Calls a handler in a compiled script; returns nil on success, or a
+    /// short description of what went wrong.
+    private static func call(_ script: NSAppleScript?, _ handler: String, _ arguments: [NSAppleEventDescriptor]) -> String? {
+        guard let script else { return "script didn't compile" }
+        let event = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kASAppleScriptSuite),
+            eventID: AEEventID(kASSubroutineEvent),
+            targetDescriptor: .currentProcess(),
+            returnID: AEReturnID(kAutoGenerateReturnID),
+            transactionID: AETransactionID(kAnyTransactionID)
+        )
+        // AppleScript stores handler names in lowercase.
+        event.setParam(NSAppleEventDescriptor(string: handler.lowercased()), forKeyword: AEKeyword(keyASSubroutineName))
+        let list = NSAppleEventDescriptor.list()
+        for (index, argument) in arguments.enumerated() {
+            list.insert(argument, at: index + 1)
+        }
+        event.setParam(list, forKeyword: keyDirectObject)
+        var error: NSDictionary?
+        script.executeAppleEvent(event, error: &error)
+        guard let error else { return nil }
+        let number = error[NSAppleScript.errorNumber] as? Int ?? 0
+        let message = error[NSAppleScript.errorMessage] as? String ?? "unknown error"
+        return "\(message), \(number)"
+    }
+
+    // MARK: - Opening
+
+    /// Returns nil on success, or a short description of what went wrong.
+    private static func openInSafariHere(_ url: URL) -> String? {
+        let ids = NSAppleEventDescriptor.list()
+        for (index, number) in windowsHere(of: safariID).enumerated() {
+            ids.insert(NSAppleEventDescriptor(int32: Int32(truncatingIfNeeded: number)), at: index + 1)
+        }
+        return call(safariScript, "openLink", [NSAppleEventDescriptor(string: url.absoluteString), ids])
+    }
 
     /// Returns nil on success, or a short description of what went wrong.
     private static func openInChromeHere(_ url: URL) -> String? {
@@ -125,15 +176,9 @@ enum BrowserOpener {
         // bring Chrome forward, which stays on this desktop and makes the
         // window here the one Chrome uses, then hand it the link as usual.
         if windowsHere(of: chromeID).isEmpty {
-            return run(NSAppleScript(source: """
-            tell application id "\(chromeID)"
-                set newWindow to make new window
-                set URL of active tab of newWindow to \(quoted(url))
-                activate
-            end tell
-            """))
+            return call(chromeNewWindowScript, "openLink", [NSAppleEventDescriptor(string: url.absoluteString)])
         }
-        if let error = run(activateChrome) { return error }
+        if let error = call(chromeActivateScript, "activateChrome", []) { return error }
         guard let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: chromeID) else {
             return "Chrome not found"
         }
