@@ -43,8 +43,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
         effect.state = .active
         effect.blendingMode = .behindWindow
         effect.wantsLayer = true
-        effect.layer?.cornerRadius = LauncherTheme.defaultTheme.cornerRadius
         effect.layer?.masksToBounds = true
+        setCornerRadius(LauncherTheme.defaultTheme.cornerRadius)
 
         let hosting = NSHostingView(rootView: LauncherView(model: model, onOpen: { [weak self] in self?.open($0) },
                                                            onCancel: { [weak self] in self?.hide() }))
@@ -77,11 +77,11 @@ final class LauncherController: NSObject, NSWindowDelegate {
         let theme = LauncherTheme.stored()
         model.theme = theme
         panel.appearance = theme.appearance
-        effect.layer?.cornerRadius = theme.cornerRadius
-        panel.invalidateShadow()
+        setCornerRadius(theme.cornerRadius)
         model.query = ""
         model.message = isServerRunning() ? nil : "Hop's server isn't running. Start it from the menu bar."
         position()
+        panel.invalidateShadow()
         panel.makeKeyAndOrderFront(nil)
         if let field = model.field { panel.makeFirstResponder(field) }
         loadLinks()
@@ -89,6 +89,28 @@ final class LauncherController: NSObject, NSWindowDelegate {
 
     func hide() {
         panel.orderOut(nil)
+    }
+
+    /// Rounds the box. The layer's corner radius clips what Hop draws, but
+    /// not the blur, which macOS draws behind the window over the whole
+    /// rectangle; only the effect view's mask image shapes that.
+    private func setCornerRadius(_ radius: CGFloat) {
+        effect.layer?.cornerRadius = radius
+        effect.maskImage = Self.roundedMask(radius: radius)
+    }
+
+    /// A stretchable rounded rectangle: only the corners keep their shape.
+    private static func roundedMask(radius: CGFloat) -> NSImage? {
+        guard radius > 0 else { return nil }
+        let edge = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -149,6 +171,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
         frame.origin.y += frame.height - newHeight
         frame.size = NSSize(width: Self.width, height: newHeight)
         panel.setFrame(frame, display: true)
+        // The shadow follows the window's shape, which changed.
+        panel.invalidateShadow()
     }
 
     /// Centers the box near the top of the screen the pointer is on.
