@@ -42,7 +42,7 @@ struct WelcomeView: View {
                      "Open \(ServerConfig.linkHost)/, give a URL a short name, then type \(ServerConfig.linkHost)/name. In Safari, add a slash: \(ServerConfig.linkHost)/name/.")
 
                 step(3, "Open links from anywhere",
-                     "\(app.launcherShortcut?.instruction ?? "Choose Open Link… in the menu") and type a name.")
+                     "\(app.launcherShortcut?.instruction ?? "Choose Open Link… in the menu") and type a name. Change its look under Launcher Theme in the menu.")
 
                 step(4, "Share with friends",
                      "Share Links… in the menu sends your links as a .hop file. Opening one imports it.")

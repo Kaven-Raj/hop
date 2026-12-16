@@ -24,7 +24,8 @@ If macOS won't open it the first time, go to System Settings → Privacy & Secur
   works in your browser. In Safari, add a trailing slash: `hop/foo/`. (Setup adds `hop` and `h`
   to `/etc/hosts` and a small forwarder on `127.0.0.1:80`; **Advanced → Remove Setup…** undoes it.)
 - Double-tap the right **⌘** key anywhere to open a link by name. Other shortcuts, like **⌥⌘H**,
-  are under **Open Link Shortcut** in the menu.
+  are under **Open Link Shortcut** in the menu. Pick a look for it, like Terminal or Retro, under
+  **Launcher Theme**.
 - **Share Links…** sends links to friends as a `.hop` file; opening one imports them.
 
 Your links are stored in `~/Library/Application Support/Hop`.
