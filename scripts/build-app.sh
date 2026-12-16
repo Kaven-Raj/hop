@@ -45,6 +45,7 @@ cp "$ROOT/Hop/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Hop/Resources/golink" "$ROOT/Hop/Resources/golink-LICENSE" \
   "$ROOT/Hop/Resources/setup.sh" "$ROOT/Hop/Resources/teardown.sh" "$APP/Contents/Resources/"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
+cp "$ROOT/Hop/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 # Sign the nested binaries first, then the app.
 codesign --force --sign - "$APP/Contents/Resources/golink"
