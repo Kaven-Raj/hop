@@ -1,4 +1,10 @@
-# Hop
+<p align="center">
+  <img src="docs/icon.png" width="128" alt="Hop's icon, a geometric hare's head">
+</p>
+
+<h1 align="center">Hop</h1>
+
+<p align="center">Your own golinks, running locally on your Mac.</p>
 
 Short links like `hop/docs` (or `h/docs`) for your Mac. Hop runs
 [golink](https://github.com/tailscale/golink) locally, so your links never leave your laptop.
