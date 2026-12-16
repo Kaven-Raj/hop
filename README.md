@@ -29,6 +29,13 @@ If macOS won't open it the first time, go to System Settings → Privacy & Secur
 
 Your links are stored in `~/Library/Application Support/Hop`.
 
+## Limitations
+
+- Needs macOS 13 or later.
+- Currently tested with Safari and Chrome.
+- Links live on this Mac only. Use **Share Links…** to share them with a friend.
+- Setup needs port 80 on `127.0.0.1` to be free.
+
 ## Uninstall
 
 Choose **Advanced → Remove Setup…** first, then `brew uninstall --cask hop`.
